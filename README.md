@@ -6,6 +6,7 @@ Developed by **Mohammad Abu Khashreef** as part of the **Code Elta6ur** ecosyste
 
 - Website: [code-elta6ur.net](https://code-elta6ur.net) · [code-elta6ur.com](https://code-elta6ur.com)
 - GitHub: [github.com/mokashreef](https://github.com/mokashreef)
+- Live reference deployment: [aijob.code-elta6ur.net](https://aijob.code-elta6ur.net)
 - License: MIT
 
 ---
@@ -26,6 +27,18 @@ Developed by **Mohammad Abu Khashreef** as part of the **Code Elta6ur** ecosyste
 | Installer | Browser wizard checks requirements, creates the schema, writes config, creates the first admin and locks itself. |
 
 **Free forever.** There are no subscriptions, payments, premium tiers, credit systems or artificial usage limits in the product. Your only costs are your hosting and, if you choose to use cloud AI, your own provider bill.
+
+---
+
+## Technical highlights
+
+- **Zero runtime dependencies** — no Composer packages, no Node, no build step. Plain PHP 8.2+ compatible code that runs on ordinary shared hosting.
+- **Deterministic matching** — nine weighted categories produce the 0–100 score; every number is traceable to a rule, never to an opaque model call.
+- **Evidence-based eligibility** — employer restrictions are read from the listing text and reported as `eligible` / `ineligible` / `unknown`. The engine refuses to assume a remote job is worldwide.
+- **Fact-only documents** — CVs and cover letters are assembled from data already stored in the profile; the AI layer's output is validated and discarded when it invents skills or experience.
+- **Email-first auto-apply** — submission happens only through SMTP with a real employer address, behind consent, caps, score thresholds and a per-application audit trail.
+- **Hardened by default** — CSRF tokens on every mutating route, per-IP rate limiting in the database, hashed session tokens, AES-256-GCM encryption for AI keys, role checks, audit log, and an installer that locks itself.
+- **Bilingual UI** — full Arabic (RTL) and English (LTR) with key parity enforced by the test suite.
 
 ---
 
@@ -52,6 +65,68 @@ Developed by **Mohammad Abu Khashreef** as part of the **Code Elta6ur** ecosyste
 If you cannot change the document root, upload the contents of `public/` into `public_html/` and keep the rest of the project one level above it. The shipped `.htaccess` files protect the application and storage directories.
 
 Manual installation is documented in [INSTALLATION.md](INSTALLATION.md).
+
+---
+
+## Database setup
+
+1. Create an empty database and a dedicated user in your hosting panel (MySQL 5.7+ / MariaDB 10.3+).
+2. Grant that user rights on the database only.
+3. Give the installer the host `localhost` on shared hosting (the MySQL socket); `127.0.0.1` is often rejected by the same host.
+4. The installer imports `database/schema.mysql.sql` — 34 tables, foreign keys and UTF-8 (`utf8mb4`) collation.
+5. For a manual install, copy `config/config.example.php` to `config/config.php`, fill in `db.*`, then run the schema import yourself.
+
+The generated `config/config.php` is ignored by Git and must never be committed.
+
+---
+
+## Cron setup
+
+The queue, job ingestion, verification, matching, digests and email dispatch run from one entry point:
+
+```bash
+# every 20 minutes — CLI is preferred (no secret in the URL)
+*/20 * * * * /usr/bin/php /path/to/project/bin/cron.php --task=all
+```
+
+For hosts that only offer HTTP cron jobs, use the secret printed to `config/config.php` (`cron.secret`):
+
+```
+https://your-domain.example/cron.php?secret=YOUR_CRON_SECRET
+```
+
+Wrong or missing secret returns `403`. Locks prevent two runs from overlapping. Full task list: [CRON.md](CRON.md).
+
+---
+
+## SMTP setup
+
+Email is **disabled by default** (`mail_driver = log`): verification and reset links are written to `storage/logs/mail.log` and nothing is sent. Real delivery requires:
+
+1. Working SMTP credentials (host, port, username, password, encryption).
+2. `mail.driver = smtp` in `config/config.php`.
+3. `app.env = production` so the UI stops showing development links.
+
+Until then, the application must not be described as sending email — and it does not pretend to.
+
+---
+
+## Optional AI setup
+
+The product works fully without AI. If you want AI-assisted wording:
+
+- Open **Settings → AI**, pick an OpenAI-compatible provider (or a local endpoint), paste your **own** API key, give explicit consent to share profile data, then run the connection test.
+- Keys are encrypted with AES-256-GCM and never rendered back in full.
+- If the provider fails or returns invented facts, the app falls back to the deterministic local engine.
+
+---
+
+## Assisted vs automatic applications
+
+- **Assisted (default)** — the app prepares the CV, cover letter and answers, then asks you to apply on the original site and confirm it. Nothing leaves your server.
+- **Automatic** — available only when the posting contains a real employer email address, SMTP works, consent is given, the match score passes your threshold and the daily cap allows it.
+
+There is **no** portal auto-fill or browser automation, and automatic submission does **not** work for jobs that only accept applications on their own website. In a live ingest of ~1,555 jobs only 6 exposed an employer email, so the honest expectation is: assisted for almost everything, automatic for a small email-based minority.
 
 ---
 
@@ -136,6 +211,7 @@ Public job APIs are read-only. They are used to discover and verify jobs, not to
 - [docs/AUTO_APPLY.md](docs/AUTO_APPLY.md) — exact auto-apply decision table
 - [docs/TESTING.md](docs/TESTING.md) — test coverage and evidence
 - [docs/FINAL_REPORT_AR.md](docs/FINAL_REPORT_AR.md) — تقرير التسليم النهائي بالعربية
+- [docs/DEPLOYMENT_AR_2026-12-13.md](docs/DEPLOYMENT_AR_2026-12-13.md) — تقرير النشر الفعلي على Hostinger (منقّح من الأسرار)
 
 ---
 
