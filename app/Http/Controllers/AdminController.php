@@ -283,7 +283,8 @@ final class AdminController extends Controller
             'title' => __('admin.cron'),
             'logs' => $logs,
             'tasks' => CronRunner::tasks(),
-            'cronUrl' => url('cron.php') . '?secret=' . (string) config('cron.secret', ''),
+            // The secret itself is never rendered: it stays in config/config.php (cron.secret).
+            'cronUrl' => url('cron.php') . '?secret=' . str_repeat('•', 16),
         ], 'layouts/admin');
     }
 
