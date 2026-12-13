@@ -135,6 +135,7 @@ Public job APIs are read-only. They are used to discover and verify jobs, not to
 - [docs/SOURCES.md](docs/SOURCES.md) — source terms and adapter rules
 - [docs/AUTO_APPLY.md](docs/AUTO_APPLY.md) — exact auto-apply decision table
 - [docs/TESTING.md](docs/TESTING.md) — test coverage and evidence
+- [docs/FINAL_REPORT_AR.md](docs/FINAL_REPORT_AR.md) — تقرير التسليم النهائي بالعربية
 
 ---
 
