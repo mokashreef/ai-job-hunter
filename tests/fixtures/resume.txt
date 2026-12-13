@@ -1,0 +1,26 @@
+Sara Khalil
+Senior Backend Engineer
+sara.khalil@gmail.com | +970 599 123 456
+Gaza, Palestine
+https://www.linkedin.com/in/sara-khalil | https://github.com/sarakhalil
+
+Summary
+Backend engineer with 6 years of experience designing PHP and Python services,
+PostgreSQL databases, and REST APIs. Comfortable with Docker, Redis and AWS.
+
+Skills
+PHP, Python, PostgreSQL, MySQL, Redis, Docker, AWS, REST APIs, Git, Linux
+
+Experience
+Senior Backend Engineer — Gaza Tech (2021 - Present)
+Built and maintained payment APIs handling thousands of daily requests.
+Led a small team and introduced automated testing with PHPUnit.
+
+Backend Developer — Open Source Co (2019 - 2021)
+Developed Laravel applications and integrated third-party APIs.
+
+Education
+BSc Computer Science — Islamic University of Gaza (2015 - 2019)
+
+Languages
+Arabic (native), English (professional)

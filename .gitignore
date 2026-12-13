@@ -1,0 +1,32 @@
+# Local configuration and secrets — never commit
+/config/config.php
+/.env
+/.env.*
+!.env.example
+
+# Installer lock
+/storage/installed.lock
+/storage/database.sqlite
+/storage/database.sqlite-*
+
+# Runtime data
+/storage/logs/*
+!/storage/logs/.gitkeep
+/storage/cache/*
+!/storage/cache/.gitkeep
+/storage/private/*
+!/storage/private/.gitkeep
+/storage/tmp/*
+!/storage/tmp/.gitkeep
+
+# Dependencies (optional — the app has zero required runtime packages)
+/vendor/
+
+# Tooling
+/.idea
+/.vscode
+/.phpunit.cache
+*.log
+.DS_Store
+Thumbs.db
+node_modules/

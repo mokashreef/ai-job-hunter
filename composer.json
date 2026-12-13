@@ -1,0 +1,37 @@
+{
+    "name": "code-elta6ur/ai-job-hunter",
+    "description": "Free and Open-Source AI Job Discovery and Application Automation Platform — Built with PHP for Code Elta6ur.",
+    "type": "project",
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Mohammad Abu Khashreef",
+            "homepage": "https://code-elta6ur.net"
+        }
+    ],
+    "require": {
+        "php": ">=8.3",
+        "ext-pdo": "*",
+        "ext-curl": "*",
+        "ext-json": "*",
+        "ext-mbstring": "*",
+        "ext-openssl": "*",
+        "ext-zip": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\": "app/"
+        },
+        "files": [
+            "app/helpers.php"
+        ]
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "sort-packages": true
+    },
+    "scripts": {
+        "test": "php tests/run.php",
+        "lint": "php tools/lint.php"
+    }
+}

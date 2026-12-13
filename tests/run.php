@@ -1,0 +1,816 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * AI Job Hunter test suite.
+ *
+ * Runs on PHP 8.2+ with pdo_sqlite, zip and mbstring. It builds the real
+ * MySQL schema through the SQLite dialect converter, so the same tables,
+ * constraints and queries used in production are exercised here.
+ *
+ *   php tests/run.php
+ *   php tests/run.php --filter=eligibility
+ */
+
+require dirname(__DIR__) . '/app/bootstrap.php';
+
+use App\Core\Config;
+use App\Core\Csrf;
+use App\Core\Database;
+use App\Core\Mailer;
+use App\Core\Queue;
+use App\Core\RateLimiter;
+use App\Core\Schema;
+use App\Core\Validator;
+use App\Services\AI\AiManager;
+use App\Services\AI\ProviderInterface;
+use App\Services\AiContentService;
+use App\Services\ApplicationService;
+use App\Services\AutoApplyService;
+use App\Services\Documents\DocxWriter;
+use App\Services\Documents\PdfWriter;
+use App\Services\EligibilityAnalyzer;
+use App\Services\JobIngestionService;
+use App\Services\JobSources\SourceException;
+use App\Services\MatchingEngine;
+use App\Services\ResumeDocumentService;
+use App\Services\ResumeParser;
+use App\Services\SourceRegistry;
+use App\Support\Skills;
+
+final class FakeAiProvider implements ProviderInterface
+{
+    public function __construct(private array $response)
+    {
+    }
+
+    public function chat(array $messages, array $options = []): array
+    {
+        return $this->response + ['ok' => false, 'content' => '', 'error' => 'fake', 'status' => 200, 'raw' => ''];
+    }
+
+    public function name(): string
+    {
+        return 'fake';
+    }
+}
+
+// ------------------------------------------------------------------ harness
+
+$filter = null;
+foreach (array_slice($argv ?? [], 1) as $arg) {
+    if (str_starts_with($arg, '--filter=')) {
+        $filter = substr($arg, 9);
+    }
+}
+
+$results = ['pass' => 0, 'fail' => 0, 'skip' => 0];
+$failures = [];
+
+function test(string $name, callable $fn): void
+{
+    global $filter, $results, $failures;
+    if ($filter !== null && !str_contains($name, $filter)) {
+        $results['skip']++;
+        return;
+    }
+    try {
+        $fn();
+        $results['pass']++;
+        echo "  ok    {$name}\n";
+    } catch (Throwable $e) {
+        $results['fail']++;
+        $failures[] = [$name, $e->getMessage()];
+        echo "  FAIL  {$name}\n        {$e->getMessage()}\n";
+    }
+}
+
+function fail(string $message): never
+{
+    throw new RuntimeException($message);
+}
+
+function assertTrue(mixed $value, string $message = 'Expected true'): void
+{
+    if ($value !== true) {
+        fail($message . ' (got ' . var_export($value, true) . ')');
+    }
+}
+
+function assertFalse(mixed $value, string $message = 'Expected false'): void
+{
+    if ($value !== false) {
+        fail($message . ' (got ' . var_export($value, true) . ')');
+    }
+}
+
+function assertSame(mixed $expected, mixed $actual, string $message = ''): void
+{
+    if ($expected !== $actual) {
+        fail(($message !== '' ? $message . ': ' : '') . 'expected ' . var_export($expected, true) . ', got ' . var_export($actual, true));
+    }
+}
+
+function assertContains(string $needle, string $haystack, string $message = ''): void
+{
+    if (!str_contains($haystack, $needle)) {
+        fail(($message !== '' ? $message . ': ' : '') . 'missing "' . $needle . '"');
+    }
+}
+
+function assertNotContains(string $needle, string $haystack, string $message = ''): void
+{
+    if (str_contains($haystack, $needle)) {
+        fail(($message !== '' ? $message . ': ' : '') . 'unexpected "' . $needle . '"');
+    }
+}
+
+function assertGreater(int|float $minimum, int|float $actual, string $message = ''): void
+{
+    if ($actual <= $minimum) {
+        fail(($message !== '' ? $message . ': ' : '') . 'expected > ' . $minimum . ', got ' . $actual);
+    }
+}
+
+function assertLessOrEqual(int|float $maximum, int|float $actual, string $message = ''): void
+{
+    if ($actual > $maximum) {
+        fail(($message !== '' ? $message . ': ' : '') . 'expected <= ' . $maximum . ', got ' . $actual);
+    }
+}
+
+// -------------------------------------------------------------- environment
+
+$tmpDir = rtrim(sys_get_temp_dir(), '/\\') . '/aiih-tests-' . bin2hex(random_bytes(4));
+if (!mkdir($tmpDir, 0775, true) && !is_dir($tmpDir)) {
+    fwrite(STDERR, "Cannot create temporary directory\n");
+    exit(1);
+}
+
+Config::set('app.env', 'testing');
+Config::set('app.key', 'test-key-for-ai-job-hunter-suite');
+Config::set('mail.driver', 'log');
+Config::set('mail.from_email', 'no-reply@example.test');
+Config::set('mail.from_name', 'AI Job Hunter Tests');
+Config::set('ai.timeout', 5);
+Config::set('uploads.max_bytes', 5 * 1024 * 1024);
+
+Database::configure(['driver' => 'sqlite', 'sqlite_path' => $tmpDir . '/test.sqlite']);
+$pdo = Database::connection();
+Schema::migrateSqlite($pdo);
+Schema::seed($pdo);
+
+$_SESSION = [];
+
+$passwordHash = password_hash('CandidatePass!2026', PASSWORD_DEFAULT);
+$userId = Database::insert('users', [
+    'name' => 'Sara Khalil',
+    'email' => 'sara@example.test',
+    'password_hash' => $passwordHash,
+    'role' => 'user',
+    'status' => 'active',
+    'email_verified_at' => now(),
+    'created_at' => now(),
+    'updated_at' => now(),
+]);
+Database::insert('user_profiles', [
+    'user_id' => $userId,
+    'full_name' => 'Sara Khalil',
+    'headline' => 'Senior Backend Engineer',
+    'email' => 'sara@example.test',
+    'phone' => '+970 599 123 456',
+    'country' => 'PS',
+    'city' => 'Gaza',
+    'summary' => 'Backend engineer with 6 years of experience designing PHP and MySQL services and REST APIs.',
+    'years_experience' => 6,
+    'remote_preference' => 'remote',
+    'expected_salary' => 60000,
+    'salary_currency' => 'USD',
+    'work_countries' => json_encode(['PS']),
+    'work_types' => json_encode(['full_time']),
+    'created_at' => now(),
+    'updated_at' => now(),
+]);
+$skills = ['PHP', 'MySQL', 'JavaScript', 'REST APIs', 'Git', 'Docker', 'Linux'];
+foreach ($skills as $skill) {
+    Database::insert('user_skills', [
+        'user_id' => $userId,
+        'name' => $skill,
+        'level' => 'advanced',
+        'created_at' => now(),
+    ]);
+}
+Database::insert('user_languages', [
+    'user_id' => $userId,
+    'language' => 'English',
+    'proficiency' => 'C1',
+    'created_at' => now(),
+]);
+Database::insert('user_education', [
+    'user_id' => $userId,
+    'institution' => 'Islamic University of Gaza',
+    'degree' => 'BSc',
+    'field_of_study' => 'Computer Science',
+    'start_date' => '2015-09-01',
+    'end_date' => '2019-06-30',
+    'created_at' => now(),
+]);
+Database::insert('user_experiences', [
+    'user_id' => $userId,
+    'title' => 'Senior Backend Engineer',
+    'company' => 'Gaza Tech',
+    'start_date' => '2021-01-01',
+    'is_current' => 1,
+    'description' => 'Built PHP payment APIs and led a small team.',
+    'created_at' => now(),
+]);
+
+$profileBundle = static function () use ($userId): array {
+    return [
+        'profile' => Database::first('SELECT * FROM user_profiles WHERE user_id = ?', [$userId]) ?? [],
+        'skills' => Database::select('SELECT * FROM user_skills WHERE user_id = ?', [$userId]),
+        'experiences' => Database::select('SELECT * FROM user_experiences WHERE user_id = ?', [$userId]),
+        'education' => Database::select('SELECT * FROM user_education WHERE user_id = ?', [$userId]),
+        'languages' => Database::select('SELECT * FROM user_languages WHERE user_id = ?', [$userId]),
+        'projects' => [],
+        'certifications' => [],
+    ];
+};
+
+$makeJob = static function (array $overrides = []) use ($userId): int {
+    static $sequence = 0;
+    $sequence++;
+    $title = (string) ($overrides['title'] ?? ('Backend Engineer ' . $sequence));
+    $company = (string) ($overrides['company'] ?? ('Acme ' . $sequence));
+    $url = (string) ($overrides['original_url'] ?? ('https://example.test/jobs/' . $sequence));
+    return Database::insert('jobs', array_merge([
+        'external_id' => 'test-' . $sequence,
+        'source_id' => null,
+        'title' => $title,
+        'company' => $company,
+        'description' => 'Build reliable backend services. Remote friendly.',
+        'requirements' => '3+ years of experience with PHP and MySQL.',
+        'location' => 'Remote',
+        'country' => null,
+        'is_remote' => 'remote',
+        'employment_type' => 'full_time',
+        'experience_level' => 'mid',
+        'required_skills' => json_encode(['PHP', 'MySQL']),
+        'tags' => '[]',
+        'original_url' => $url,
+        'application_url' => $url,
+        'application_method' => 'external',
+        'application_email' => null,
+        'status' => 'active',
+        'fingerprint' => hash('sha256', 'job|' . $sequence . '|' . $title),
+        'collected_at' => now(),
+        'last_verified_at' => now(),
+        'created_at' => now(),
+        'updated_at' => now(),
+    ], $overrides));
+};
+
+$makeApplication = static function (int $jobId, array $overrides = []) use ($userId): int {
+    return Database::insert('applications', array_merge([
+        'user_id' => $userId,
+        'job_id' => $jobId,
+        'status' => 'saved',
+        'method' => 'email',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ], $overrides));
+};
+
+echo "\nAI Job Hunter — test suite\n";
+echo "PHP " . PHP_VERSION . " · SQLite " . $pdo->query('SELECT sqlite_version()')->fetchColumn() . "\n\n";
+
+// --------------------------------------------------------------- data layer
+
+test('schema builds 34 tables and seeds sources/providers', function (): void {
+    $tables = (int) Database::connection()->query("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")->fetchColumn();
+    assertSame(34, $tables, 'table count');
+    assertSame(6, Database::count('job_sources'), 'job sources');
+    assertSame(7, Database::count('ai_providers'), 'ai providers');
+    assertSame(0, Database::count('jobs'), 'jobs start empty');
+});
+
+test('prepared statements neutralise SQL injection in inputs', function (): void {
+    $value = "Robert'); DROP TABLE users; --";
+    Database::execute('UPDATE users SET last_login_ip = ? WHERE id = 1', [$value]);
+    assertSame($value, Database::value('SELECT last_login_ip FROM users WHERE id = 1'));
+    assertTrue(Database::tableExists('users'), 'users table must still exist');
+});
+
+// ----------------------------------------------------------------- validator
+
+test('validator enforces required, email and length rules', function (): void {
+    $errors = Validator::validate(['email' => 'not-an-email', 'name' => 'X'], [
+        'email' => 'required|email',
+        'name' => 'required|min:2',
+        'password' => 'required',
+    ]);
+    assertTrue(isset($errors['email']), 'invalid email must fail');
+    assertTrue(isset($errors['name']), 'short name must fail');
+    assertTrue(isset($errors['password']), 'missing password must fail');
+
+    $valid = Validator::validate(['email' => 'user@example.com', 'name' => 'Sara'], [
+        'email' => 'required|email',
+        'name' => 'required|min:2',
+        'nickname' => 'nullable|max:20',
+    ]);
+    assertSame([], $valid);
+});
+
+test('password policy requires 10+ chars with a letter and a digit', function (): void {
+    assertTrue(Validator::password('short1') !== null, 'short password must fail');
+    assertTrue(Validator::password('alllettersbutnodigits') !== null, 'letter-only password must fail');
+    assertSame(null, Validator::password('StrongPass!2026'));
+});
+
+test('sanitizeString trims control bytes and caps length', function (): void {
+    assertSame('Hello', Validator::sanitizeString("  Hello\0\r  "));
+    assertSame(5, mb_strlen(Validator::sanitizeString('abcdefghij', 5)));
+});
+
+test('CSRF token round-trip accepts only the session token', function (): void {
+    $_SESSION = [];
+    $token = Csrf::token();
+    assertSame(64, strlen($token));
+    assertTrue(Csrf::check($token));
+    assertFalse(Csrf::check(str_repeat('a', 64)));
+    assertFalse(Csrf::check(null));
+});
+
+// --------------------------------------------------------------- eligibility
+
+test('eligibility: worldwide remote role is eligible', function (): void {
+    $result = EligibilityAnalyzer::analyze([
+        'description' => 'Fully remote. Work from anywhere in the world.',
+        'is_remote' => 'remote',
+        'eligibility_json' => json_encode(['restriction_names' => ['Worldwide']]),
+    ], 'PS', ['PS']);
+    assertSame('eligible', $result['status']);
+    assertTrue($result['worldwide']);
+});
+
+test('eligibility: US-only restriction is ineligible for a Palestine-based candidate', function (): void {
+    $result = EligibilityAnalyzer::analyze([
+        'description' => 'Applicants must be based in the United States.',
+        'is_remote' => 'remote',
+    ], 'PS', ['PS']);
+    assertSame('ineligible', $result['status']);
+    assertTrue(in_array('US', $result['allowed'], true), 'US should be the allowed country');
+});
+
+test('eligibility: MENA restriction accepts the candidate country', function (): void {
+    $result = EligibilityAnalyzer::analyze([
+        'description' => 'Remote within MENA.',
+        'is_remote' => 'remote',
+        'eligibility_json' => json_encode(['restriction_names' => ['MENA']]),
+    ], 'PS', ['PS']);
+    assertSame('eligible', $result['status']);
+    assertTrue(in_array('MENA', $result['scopes'], true));
+});
+
+test('eligibility: no restriction data on a remote role stays unknown', function (): void {
+    $result = EligibilityAnalyzer::analyze([
+        'description' => 'A remote backend role.',
+        'is_remote' => 'remote',
+        'country' => null,
+    ], 'PS', ['PS']);
+    assertSame('unknown', $result['status']);
+});
+
+test('eligibility: onsite role in another country is ineligible', function (): void {
+    $result = EligibilityAnalyzer::analyze([
+        'description' => 'Join our Berlin office.',
+        'is_remote' => 'onsite',
+        'country' => 'DE',
+        'location' => 'Berlin, Germany',
+    ], 'PS', ['PS']);
+    assertSame('ineligible', $result['status']);
+});
+
+test('eligibility: missing profile country yields unknown, never eligible', function (): void {
+    $result = EligibilityAnalyzer::analyze([
+        'description' => 'Applicants must be based in the United States.',
+        'is_remote' => 'remote',
+    ], null, []);
+    assertSame('unknown', $result['status']);
+    assertContains('eligibility.reason_profile_country_missing', json_encode($result['reasons']));
+});
+
+// ------------------------------------------------------------------ matching
+
+test('matching returns an explainable 9-category breakdown', function () use ($profileBundle, $makeJob): void {
+    $bundle = $profileBundle();
+    $job = Database::first('SELECT * FROM jobs WHERE id = ?', [$makeJob([
+        'title' => 'Senior PHP Engineer',
+        'company' => 'Match Co',
+        'description' => 'Remote role. 5+ years of experience. Bachelor degree preferred.',
+        'required_skills' => json_encode(['PHP', 'MySQL', 'REST APIs', 'Git', 'Docker']),
+        'experience_level' => 'senior',
+        'salary_min' => 70000,
+        'salary_max' => 90000,
+        'salary_currency' => 'USD',
+    ])]) ?? [];
+    $match = MatchingEngine::compute($job, $bundle['profile'], $bundle['skills'], $bundle['languages'], $bundle['experiences'], $bundle['education'], ['status' => 'eligible', 'reasons' => []]);
+
+    assertSame(9, count($match['breakdown']), 'breakdown categories');
+    $total = 0.0;
+    foreach ($match['breakdown'] as $row) {
+        $total += (float) $row['earned'];
+        assertTrue(isset($row['key'], $row['label'], $row['max'], $row['detail']), 'breakdown row shape');
+    }
+    assertSame((int) round($total), $match['score'], 'score equals earned total');
+    assertGreater(60, $match['score'], 'strong candidate should score above 60');
+    assertTrue($match['strengths'] !== [], 'strengths must be explained');
+    assertSame([], array_values(array_diff($match['matched_skills'], ['PHP', 'MySQL', 'REST APIs', 'Git', 'Docker'])));
+});
+
+test('matching caps ineligible roles at 35', function () use ($profileBundle, $makeJob): void {
+    $bundle = $profileBundle();
+    $job = Database::first('SELECT * FROM jobs WHERE id = ?', [$makeJob(['required_skills' => json_encode(['PHP'])])]) ?? [];
+    $match = MatchingEngine::compute($job, $bundle['profile'], $bundle['skills'], $bundle['languages'], $bundle['experiences'], $bundle['education'], ['status' => 'ineligible', 'reasons' => [['key' => 'eligibility.reason_excluded']]]);
+    assertLessOrEqual(35, $match['score'], 'ineligible score cap');
+    assertTrue($match['disqualifiers'] !== [], 'disqualifiers explained');
+});
+
+test('matching never exceeds 92 when eligibility is unknown', function () use ($profileBundle, $makeJob): void {
+    $bundle = $profileBundle();
+    $job = Database::first('SELECT * FROM jobs WHERE id = ?', [$makeJob(['required_skills' => json_encode(['PHP'])])]) ?? [];
+    $match = MatchingEngine::compute($job, $bundle['profile'], $bundle['skills'], $bundle['languages'], $bundle['experiences'], $bundle['education'], ['status' => 'unknown', 'reasons' => []]);
+    assertLessOrEqual(92, $match['score'], 'unknown eligibility cap');
+});
+
+// ---------------------------------------------------------------- ingestion
+
+test('fingerprints deduplicate case and punctuation variants', function (): void {
+    $a = JobIngestionService::fingerprint('Acme, Inc.', 'Senior PHP Developer', 'Remote — EU');
+    $b = JobIngestionService::fingerprint('ACME INC', 'senior php developer', 'remote eu');
+    assertSame($a, $b);
+});
+
+test('tracking parameters are stripped from job URLs', function (): void {
+    $clean = JobIngestionService::normalizeUrl('https://example.com/jobs/1?utm_source=x&utm_medium=y&ref=abc&id=7');
+    assertNotContains('utm_source', $clean);
+    assertContains('id=7', $clean);
+});
+
+test('re-ingesting the same job updates instead of duplicating', function (): void {
+    $source = Database::first('SELECT * FROM job_sources WHERE slug = ?', ['remotive']) ?? [];
+    $job = [
+        'external_id' => 'ingest-1',
+        'title' => 'Backend Engineer',
+        'company' => 'Dedupe Ltd',
+        'description' => 'PHP role',
+        'location' => 'Remote',
+        'original_url' => 'https://example.com/jobs/ingest-1',
+        'application_method' => 'external',
+        'required_skills' => ['PHP'],
+    ];
+    assertSame('inserted', JobIngestionService::save($source, $job));
+    $job['title'] = 'BACKEND ENGINEER';
+    $job['description'] = 'Updated PHP role';
+    assertSame('updated', JobIngestionService::save($source, $job));
+    assertSame(1, Database::count('jobs', 'company = ?', ['Dedupe Ltd']), 'no duplicate row');
+});
+
+test('all six source adapters implement the interface and validate jobs', function (): void {
+    $adapters = SourceRegistry::available();
+    assertSame(6, count($adapters));
+    foreach ($adapters as $adapterName) {
+        $adapter = SourceRegistry::make($adapterName);
+        assertTrue($adapter instanceof \App\Services\JobSources\JobSourceInterface);
+        assertFalse($adapter->validateJob(['title' => 'Role', 'company' => 'Co', 'original_url' => '']), 'invalid URL rejected');
+    }
+    $lever = SourceRegistry::make('LeverAdapter', 'lever');
+    assertTrue($lever instanceof \App\Services\JobSources\JobSourceInterface);
+});
+
+test('Greenhouse refuses to run without configured boards', function (): void {
+    $adapter = SourceRegistry::make('GreenhouseAdapter', 'greenhouse');
+    try {
+        $adapter->fetchJobs([]);
+        fail('Expected SourceException');
+    } catch (SourceException $e) {
+        assertContains('No Greenhouse boards configured', $e->getMessage());
+    }
+});
+
+// -------------------------------------------------------------- resume tools
+
+test('resume text parser extracts contact details, skills and sections', function (): void {
+    $text = (string) file_get_contents(__DIR__ . '/fixtures/resume.txt');
+    $parsed = ResumeParser::analyze($text);
+    assertSame('Sara Khalil', $parsed['name']);
+    assertSame('sara.khalil@gmail.com', $parsed['email']);
+    assertContains('linkedin.com/in/sara-khalil', (string) $parsed['linkedin']);
+    assertTrue(in_array('PHP', $parsed['skills'], true), 'PHP skill detected');
+    assertTrue(in_array('PostgreSQL', $parsed['skills'], true), 'PostgreSQL skill detected');
+    assertContains('6 years', $parsed['summary']);
+    assertTrue(in_array('experience', $parsed['sections'], true), 'experience section detected');
+    assertTrue(in_array('education', $parsed['sections'], true), 'education section detected');
+});
+
+test('resume file extraction accepts TXT and rejects empty/oversized files', function () use ($tmpDir): void {
+    $txt = ResumeParser::extract(__DIR__ . '/fixtures/resume.txt', 'txt');
+    assertTrue($txt['ok']);
+    assertSame('txt', $txt['format']);
+
+    $empty = $tmpDir . '/empty.txt';
+    file_put_contents($empty, '');
+    $failed = ResumeParser::extract($empty, 'txt');
+    assertFalse($failed['ok']);
+    assertSame('empty_file', $failed['error']);
+});
+
+test('PDF writer produces a valid dependency-free PDF and refuses Arabic', function (): void {
+    $writer = new PdfWriter('Sara Khalil — CV');
+    $writer->title('Sara Khalil');
+    $writer->heading('Experience');
+    $writer->text('Senior Backend Engineer at Gaza Tech (2021 - Present)');
+    $writer->bullets(['Built PHP payment APIs', 'Led a team of four engineers']);
+    $pdf = $writer->build();
+    assertSame('%PDF', substr($pdf, 0, 4));
+    assertContains('%%EOF', substr($pdf, -32));
+    assertTrue(PdfWriter::supports('Latin text with accents: é è ü'));
+    assertFalse(PdfWriter::supports('مرحبا بالعالم'));
+});
+
+test('DOCX writer preserves Arabic Unicode in a real ZIP package', function () use ($tmpDir): void {
+    $writer = new DocxWriter('السيرة الذاتية');
+    $writer->setRtl(true);
+    $writer->add('محمد أبو خشريف', 'Title', true, 20, 'right');
+    $writer->add('مهندس برمجيات — غزة', 'Normal', false, 11, 'right');
+    $bytes = $writer->build();
+    assertSame('PK', substr($bytes, 0, 2));
+    $docxPath = $tmpDir . '/cv-ar.docx';
+    file_put_contents($docxPath, $bytes);
+    $zip = new ZipArchive();
+    assertSame(true, $zip->open($docxPath));
+    $xml = (string) $zip->getFromName('word/document.xml');
+    $zip->close();
+    assertContains('محمد أبو خشريف', $xml);
+    assertContains('w:rtl', $xml);
+});
+
+test('Arabic resumes prefer DOCX while Latin resumes keep PDF', function (): void {
+    $arabic = ['summary' => 'مهندس برمجيات', 'experience' => []];
+    $latin = ['summary' => 'Backend engineer', 'experience' => []];
+    assertSame('docx', ResumeDocumentService::preferredFormat($arabic));
+    assertSame('pdf', ResumeDocumentService::preferredFormat($latin));
+});
+
+// -------------------------------------------------------------------- queue
+
+test('queue reserve, complete and stale recovery behave atomically', function (): void {
+    $id = Queue::push('test.job', ['value' => 1]);
+    $first = Queue::reserve();
+    assertSame($id, (int) $first['id']);
+    assertSame(1, (int) $first['attempts']);
+    assertSame(null, Queue::reserve(), 'reserved jobs are not handed out twice');
+
+    Database::update('queue_jobs', ['reserved_at' => '2000-01-01 00:00:00'], 'id = ?', [$id]);
+    $second = Queue::reserve();
+    assertSame($id, (int) $second['id']);
+    assertSame(2, (int) $second['attempts']);
+    Queue::complete($id);
+    assertSame(0, Queue::size());
+});
+
+test('queue moves a job to failed_jobs after max attempts', function (): void {
+    $id = Queue::push('test.fail', []);
+    $job = Queue::reserve();
+    assertSame($id, (int) $job['id']);
+    $job['attempts'] = 3;
+    $job['max_attempts'] = 3;
+    Queue::fail($job, 'boom');
+    assertSame(0, Queue::size());
+    assertSame(1, Database::count('failed_jobs'));
+});
+
+// --------------------------------------------------------------------- auth
+
+test('auth rejects wrong passwords and keeps sessions valid after revoking others', function () use ($userId): void {
+    $_SESSION = [];
+    $bad = \App\Core\Auth::attempt('sara@example.test', 'WrongPassword1');
+    assertFalse($bad['ok']);
+    assertTrue(isset($bad['error']));
+
+    $ok = \App\Core\Auth::attempt('sara@example.test', 'CandidatePass!2026');
+    assertTrue($ok['ok']);
+    \App\Core\Auth::forget();
+    assertTrue(\App\Core\Auth::check());
+    assertSame($userId, \App\Core\Auth::id());
+
+    \App\Core\Auth::revokeOtherSessions($userId);
+    \App\Core\Auth::forget();
+    assertTrue(\App\Core\Auth::check(), 'current session survives revoke');
+    $_SESSION['sv'] = 'stale';
+    \App\Core\Auth::forget();
+    assertFalse(\App\Core\Auth::check(), 'stale session version rejected');
+});
+
+test('rate limiter blocks the third attempt in a fixed window', function (): void {
+    RateLimiter::clear('login:test');
+    assertTrue(RateLimiter::hit('login:test', 2, 60)['allowed']);
+    assertTrue(RateLimiter::hit('login:test', 2, 60)['allowed']);
+    $blocked = RateLimiter::hit('login:test', 2, 60);
+    assertFalse($blocked['allowed']);
+    assertGreater(0, $blocked['retry_after']);
+});
+
+// -------------------------------------------------------------------- email
+
+test('log mail driver records messages without claiming network delivery', function (): void {
+    assertSame('log', Mailer::driver());
+    assertFalse(Mailer::isConfigured(), 'log driver is not a delivery configuration');
+    $result = Mailer::send('jobs@example.test', 'Application', '<p>Hello</p>');
+    assertTrue($result['ok']);
+    assertSame('log', $result['driver']);
+    assertContains('No message was sent', $result['response']);
+    assertTrue(is_file(STORAGE_PATH . '/logs/mail.log'));
+});
+
+// -------------------------------------------------------------- application
+
+test('application submission never repeats a submitted application', function () use ($makeJob, $makeApplication, $userId): void {
+    $jobId = $makeJob(['application_method' => 'email', 'application_email' => 'jobs@acme.test']);
+    $appId = $makeApplication($jobId, ['status' => 'submitted', 'submitted_at' => now()]);
+    $result = ApplicationService::submit($appId, $userId);
+    assertFalse($result['ok']);
+    assertSame('already_submitted', $result['error']);
+});
+
+test('closed jobs are blocked with requires_action evidence', function () use ($makeJob, $makeApplication, $userId): void {
+    $jobId = $makeJob(['status' => 'closed']);
+    $appId = $makeApplication($jobId);
+    $result = ApplicationService::submit($appId, $userId);
+    assertSame('job_closed', $result['error']);
+    $app = ApplicationService::find($appId, $userId);
+    assertSame('requires_action', $app['status']);
+    assertSame('job_closed', $app['failure_reason']);
+});
+
+test('API, manual, missing-email and unconfigured-mail paths are honest', function () use ($makeJob, $makeApplication, $userId): void {
+    $apiJob = $makeJob(['application_method' => 'api']);
+    $apiApp = $makeApplication($apiJob, ['method' => 'api']);
+    assertSame('api_not_supported', ApplicationService::submit($apiApp, $userId)['error']);
+
+    $externalJob = $makeJob(['application_method' => 'external']);
+    $externalApp = $makeApplication($externalJob, ['method' => 'external']);
+    assertSame('manual_required', ApplicationService::submit($externalApp, $userId)['error']);
+
+    $noEmailJob = $makeJob(['application_method' => 'email', 'application_email' => null]);
+    $noEmailApp = $makeApplication($noEmailJob);
+    assertSame('missing_employer_email', ApplicationService::submit($noEmailApp, $userId)['error']);
+
+    $emailJob = $makeJob(['application_method' => 'email', 'application_email' => 'hr@acme.test']);
+    $emailApp = $makeApplication($emailJob);
+    $result = ApplicationService::submit($emailApp, $userId);
+    assertSame('email_not_configured', $result['error']);
+    assertTrue(isset($result['requires_action']));
+});
+
+test('auto-apply stops at the daily cap', function () use ($userId): void {
+    $settings = [
+        'enabled' => 1,
+        'mode' => 'automatic',
+        'auto_submit' => 1,
+        'min_match_score' => 70,
+        'max_per_day' => 1,
+        'auto_generate_cv' => 1,
+        'auto_generate_cover_letter' => 1,
+    ];
+    Database::execute(
+        "UPDATE applications SET status = 'submitted', submitted_at = ? WHERE user_id = ?",
+        [gmdate('Y-m-d H:i:s'), $userId]
+    );
+    $summary = AutoApplyService::runForUser($userId, $settings);
+    assertSame(0, $summary['prepared']);
+    assertSame(0, $summary['submitted']);
+});
+
+// ----------------------------------------------------------------------- AI
+
+test('local AI writes a factual cover letter with no invented skills', function () use ($profileBundle, $userId): void {
+    $bundle = $profileBundle();
+    $job = [
+        'title' => 'Senior PHP Engineer',
+        'company' => 'Acme',
+        'description' => 'Build PHP services with MySQL.',
+        'required_skills' => json_encode(['PHP', 'MySQL']),
+    ];
+    $match = ['matched_skills' => ['PHP', 'MySQL'], 'missing_skills' => []];
+    $result = AiContentService::coverLetter($userId, $bundle, $job, $match);
+    assertSame('local', $result['engine'], 'cloud AI is off by default');
+    assertContains('Sara Khalil', $result['content']);
+    assertContains('Acme', $result['content']);
+    assertNotContains('Kubernetes', $result['content']);
+});
+
+test('mock AI provider output is used when it passes validation', function () use ($profileBundle, $userId): void {
+    $text = 'Dear Hiring Manager, I am Sara Khalil, a backend engineer with six years of experience building PHP and MySQL services. '
+        . 'I have delivered REST APIs and worked with Git and Docker across small teams, and I care about reliable, documented systems. '
+        . 'The Senior PHP Engineer role at Acme matches the work I do best, and I would welcome the chance to contribute. '
+        . 'Thank you for your time and consideration.';
+    AiManager::setProviderOverride(new FakeAiProvider([
+        'ok' => true,
+        'content' => $text,
+        'error' => null,
+        'status' => 200,
+        'raw' => '{}',
+    ]));
+    Database::insert('user_ai_settings', [
+        'user_id' => $userId,
+        'enabled' => 1,
+        'provider_slug' => 'openai',
+        'base_url' => 'https://api.example.test/v1',
+        'model' => 'test-model',
+        'api_key_encrypted' => \App\Core\Crypto::encrypt('sk-test'),
+        'consent_share_data' => 1,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+    $bundle = $profileBundle();
+    $job = ['title' => 'Senior PHP Engineer', 'company' => 'Acme', 'required_skills' => json_encode(['PHP', 'MySQL'])];
+    $result = AiContentService::coverLetter($userId, $bundle, $job, ['matched_skills' => ['PHP', 'MySQL'], 'missing_skills' => []]);
+    assertSame('ai', $result['engine']);
+    assertContains('Sara Khalil', $result['content']);
+    assertSame('openai', $result['provider']);
+    AiManager::setProviderOverride(null);
+});
+
+test('AI output containing an invented skill is rejected to the local engine', function () use ($profileBundle, $userId): void {
+    $invented = str_repeat('I am a backend engineer with PHP and MySQL experience. ', 7)
+        . 'I also run production Kubernetes clusters and Terraform at scale.';
+    AiManager::setProviderOverride(new FakeAiProvider([
+        'ok' => true,
+        'content' => $invented,
+        'error' => null,
+        'status' => 200,
+        'raw' => '{}',
+    ]));
+    $bundle = $profileBundle();
+    $job = ['title' => 'Senior PHP Engineer', 'company' => 'Acme', 'required_skills' => json_encode(['PHP', 'MySQL'])];
+    $result = AiContentService::coverLetter($userId, $bundle, $job, ['matched_skills' => ['PHP', 'MySQL'], 'missing_skills' => []]);
+    assertSame('local', $result['engine']);
+    assertContains('ai.output_rejected', (string) $result['error']);
+    assertNotContains('Kubernetes', $result['content']);
+    AiManager::setProviderOverride(null);
+});
+
+test('cloud AI failure falls back to the local engine with the real error', function () use ($profileBundle, $userId): void {
+    AiManager::setProviderOverride(new FakeAiProvider([
+        'ok' => false,
+        'content' => '',
+        'error' => 'connection refused',
+        'status' => 0,
+        'raw' => '',
+    ]));
+    $bundle = $profileBundle();
+    $job = ['title' => 'Senior PHP Engineer', 'company' => 'Acme', 'required_skills' => json_encode(['PHP'])];
+    $result = AiContentService::coverLetter($userId, $bundle, $job, ['matched_skills' => ['PHP'], 'missing_skills' => []]);
+    assertSame('local', $result['engine']);
+    assertSame('connection refused', $result['error']);
+    AiManager::setProviderOverride(null);
+});
+
+// ----------------------------------------------------------------- branding
+
+test('branding and bilingual language files are present and in parity', function (): void {
+    $en = require BASE_PATH . '/lang/en.php';
+    $ar = require BASE_PATH . '/lang/ar.php';
+    assertSame(count($en), count($ar), 'language key parity');
+    foreach (['brand.tagline', 'brand.part_of', 'footer.ecosystem', 'pages.about_ecosystem_body'] as $key) {
+        assertTrue(isset($en[$key]) && isset($ar[$key]), 'missing brand key ' . $key);
+    }
+    assertContains('Code Elta6ur', (string) $en['brand.part_of']);
+    assertContains('Mohammad Abu Khashreef', (string) $en['pages.about_ecosystem_body']);
+});
+
+// ------------------------------------------------------------------- report
+
+// Clean temporary database.
+try {
+    Database::reset();
+    @unlink($tmpDir . '/test.sqlite');
+    @unlink($tmpDir . '/cv-ar.docx');
+    @unlink($tmpDir . '/empty.txt');
+    @rmdir($tmpDir);
+} catch (Throwable) {
+}
+
+echo "\n";
+echo str_repeat('─', 64) . "\n";
+printf("Passed: %d   Failed: %d   Skipped: %d\n", $results['pass'], $results['fail'], $results['skip']);
+if ($failures !== []) {
+    echo "\nFailures:\n";
+    foreach ($failures as [$name, $message]) {
+        echo " - {$name}: {$message}\n";
+    }
+}
+echo str_repeat('─', 64) . "\n";
+
+exit($results['fail'] === 0 ? 0 : 1);

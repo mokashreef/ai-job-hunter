@@ -1,0 +1,2 @@
+# Protect sensitive directories when the document root is misconfigured.
+Require all denied

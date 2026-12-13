@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 72" role="img" aria-label="AI Job Hunter — Code Elta6ur">
+  <defs>
+    <linearGradient id="mark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#14b8a6"/>
+      <stop offset="1" stop-color="#0b5d56"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="8" width="56" height="56" rx="15" fill="url(#mark)"/>
+  <path d="M16 55.5c5.1-2.5 7.7-6.8 7.7-13V24h15.4v6h-9.2v3.2h7.7v6h-7.7v4c0 8-3.7 13.4-10.8 16z" fill="#fff"/>
+  <path d="M36 39.3 47.6 27.7l3.2 3.2-14.8 14.8-7.2-7.2 3.2-3.2z" fill="#fff" opacity=".55"/>
+  <text x="78" y="36" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif" font-size="24" font-weight="700" fill="#14201c">AI Job Hunter</text>
+  <text x="78" y="56" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif" font-size="12.5" letter-spacing="2.2" fill="#5b6b65">CODE ELTA6UR</text>
+</svg>
