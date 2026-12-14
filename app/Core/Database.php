@@ -8,6 +8,10 @@ use PDOException;
 
 final class Database
 {
+    /** Shared hosts throttle MySQL connections; retry brief transient failures. */
+    private const CONNECT_ATTEMPTS = 3;
+    private const CONNECT_BACKOFF_US = 250000;
+
     private static ?PDO $pdo = null;
     private static ?array $override = null;
     private static string $driver = '';
@@ -51,12 +55,42 @@ final class Database
             $database = (string) ($cfg['database'] ?? '');
             $charset = (string) ($cfg['charset'] ?? 'utf8mb4');
             $dsn = "mysql:host={$host};port={$port};dbname={$database};charset={$charset}";
-            $pdo = new PDO($dsn, (string) ($cfg['username'] ?? ''), (string) ($cfg['password'] ?? ''), $options);
+            $pdo = self::connect($dsn, (string) ($cfg['username'] ?? ''), (string) ($cfg['password'] ?? ''), $options);
             $pdo->exec("SET time_zone = '+00:00'");
         }
         self::$pdo = $pdo;
         self::$driver = $driver;
         return self::$pdo;
+    }
+
+    private static function connect(string $dsn, string $username, string $password, array $options): PDO
+    {
+        $attempt = 1;
+        while (true) {
+            try {
+                return new PDO($dsn, $username, $password, $options);
+            } catch (PDOException $e) {
+                if ($attempt >= self::CONNECT_ATTEMPTS || !self::isTransientConnectionError($e)) {
+                    throw $e;
+                }
+                // 250ms, then 500ms: short enough for a web request, long enough
+                // to clear the shared host's per-second connection cap.
+                usleep(self::CONNECT_BACKOFF_US * $attempt);
+                $attempt++;
+            }
+        }
+    }
+
+    private static function isTransientConnectionError(PDOException $e): bool
+    {
+        $driverCode = (int) ($e->errorInfo[1] ?? 0);
+        if (in_array($driverCode, [2002, 2006, 2013], true)) {
+            return true;
+        }
+        $message = strtolower($e->getMessage());
+        return str_contains($message, 'operation not permitted')
+            || str_contains($message, 'too many connections')
+            || str_contains($message, 'server has gone away');
     }
 
     public static function driver(): string

@@ -301,6 +301,32 @@ test('prepared statements neutralise SQL injection in inputs', function (): void
     assertTrue(Database::tableExists('users'), 'users table must still exist');
 });
 
+test('database: a refused MySQL connection is retried and leaves no stale handle', function () use ($tmpDir): void {
+    Database::configure([
+        'driver'   => 'mysql',
+        'host'     => '127.0.0.1',
+        'port'     => 1,
+        'database' => 'unreachable',
+        'username' => 'nobody',
+        'password' => 'nothing',
+        'charset'  => 'utf8mb4',
+    ]);
+    $started = microtime(true);
+    $failed = false;
+    try {
+        Database::connection();
+    } catch (\PDOException $e) {
+        $failed = true;
+    }
+    $elapsed = microtime(true) - $started;
+    assertTrue($failed, 'unreachable MySQL must raise PDOException');
+    assertTrue($elapsed >= 0.6, 'transient connection errors must be retried with backoff');
+
+    Database::configure(['driver' => 'sqlite', 'sqlite_path' => $tmpDir . '/test.sqlite']);
+    assertSame('sqlite', Database::driver(), 'driver recovers after a failed connection');
+    assertSame(1, (int) Database::value('SELECT 1'), 'database remains usable after failure');
+});
+
 // ----------------------------------------------------------------- validator
 
 test('validator enforces required, email and length rules', function (): void {
