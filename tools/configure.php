@@ -183,6 +183,8 @@ if (!in_array($env, ['production', 'local'], true)) {
 if (!$skipCheck) {
     [$ok, $error] = aijh_smtp_auth($host, $port, $encryption, $user, $password);
     if (!$ok) {
+        // Cron captures stdout, so the failure has to be readable there too.
+        fwrite(STDOUT, "SMTP_CHECK_FAILED " . $error . "\n");
         fwrite(STDERR, "SMTP check failed, config left untouched: " . $error . "\n");
         exit(1);
     }
