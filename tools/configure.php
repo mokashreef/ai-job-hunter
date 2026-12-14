@@ -2,6 +2,9 @@
 <?php
 declare(strict_types=1);
 
+use App\Core\Config;
+use App\Core\Mailer;
+
 /**
  * Write mail and environment settings into config/config.php.
  *
@@ -30,7 +33,7 @@ Usage:
   php tools/configure.php show
   php tools/configure.php smtp --user=ADDRESS --pass=SECRET [--host=smtp.hostinger.com]
       [--port=465] [--encryption=ssl|tls|none] [--from-name="AI Job Hunter"]
-      [--env=production|local]
+      [--env=production|local] [--test-to=ADDRESS]
 
 TXT);
 }
@@ -227,4 +230,31 @@ printf(
     $user,
     basename($backup)
 );
+
+if (isset($args['test-to'])) {
+    $to = trim((string) $args['test-to']);
+    if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
+        fwrite(STDOUT, "TEST_MAIL_FAILED invalid --test-to address\n");
+        exit(1);
+    }
+    foreach ($mail as $key => $value) {
+        Config::set('mail.' . $key, $value);
+    }
+    try {
+        $result = Mailer::send(
+            $to,
+            'AI Job Hunter SMTP test',
+            '<p>This message confirms the SMTP settings in config/config.php work.</p>',
+            'This message confirms the SMTP settings in config/config.php work.'
+        );
+    } catch (\Throwable $e) {
+        $result = ['ok' => false, 'error' => $e->getMessage()];
+    }
+    if (!empty($result['ok'])) {
+        fwrite(STDOUT, "TEST_MAIL_SENT to=" . $to . "\n");
+    } else {
+        fwrite(STDOUT, "TEST_MAIL_FAILED " . (string) ($result['error'] ?? 'unknown') . "\n");
+        exit(1);
+    }
+}
 exit(0);
