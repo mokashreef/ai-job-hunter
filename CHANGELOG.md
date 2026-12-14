@@ -2,6 +2,16 @@
 
 All notable changes to AI Job Hunter are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Maintenance CLI** — `tools/status.php` (read-only environment, mail, cron-secret state, admins, AI providers and queue sizes without printing secrets), `tools/reset-admin-password.php` (rotates an admin password from the shell and signs out its sessions) and `tools/configure.php` (writes SMTP settings and `app.env` into `config.php` after a real AUTH handshake, with a timestamped backup).
+
+### Changed
+
+- **Database** — transient MySQL connection failures (driver codes 2002/2006/2013, `operation not permitted`, too many connections, server gone away) are retried with a short backoff instead of failing the request, and a failed connect no longer leaves a cached handle.
+
 ## [1.0.0] — 2026-12-13
 
 First public release.

@@ -19,7 +19,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-require dirname(__DIR__) . '/app/bootstrap.php';
+require __DIR__ . '/_bootstrap.php';
 
 $flag = static fn (mixed $value): string => ((string) ($value ?? '')) === '' ? 'empty' : 'set';
 

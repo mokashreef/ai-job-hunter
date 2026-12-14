@@ -23,7 +23,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-require dirname(__DIR__) . '/app/bootstrap.php';
+require __DIR__ . '/_bootstrap.php';
 
 function aijh_generate_password(): string
 {
