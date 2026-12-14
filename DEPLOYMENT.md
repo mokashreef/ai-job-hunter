@@ -123,6 +123,20 @@ The app is deliberately worker-free. Everything runs inside web requests or cron
 
 No Redis, queue daemon or external service is required.
 
+## 11. Maintenance commands
+
+Run these from the application root with the PHP CLI:
+
+```bash
+php tools/status.php                             # environment, mail and cron state, admins, AI keys, queue sizes
+php tools/reset-admin-password.php               # rotate every active admin password, printed once
+php tools/reset-admin-password.php --email=you@example.com
+php tools/configure.php show                     # current mail settings, password shown only as set/empty
+php tools/configure.php smtp --user=no-reply@example.com --pass=SECRET --env=production
+```
+
+`configure.php` performs a real SMTP AUTH handshake before writing, keeps a timestamped `config.php.bak-*` next to the file and never echoes the password. `reset-admin-password.php` bumps `sessions_version`, so every existing login for that account is signed out. Both refuse to run through a web request.
+
 ---
 
 Developed by Mohammad Abu Khashreef · Part of the Code Elta6ur ecosystem · © Code Elta6ur
