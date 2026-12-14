@@ -65,6 +65,7 @@ if ($admins === []) {
 }
 
 $now = gmdate('Y-m-d H:i:s');
+fwrite(STDOUT, 'Rotating ' . count($admins) . " admin account(s).\n");
 foreach ($admins as $admin) {
     $password = $chosen ?? aijh_generate_password();
     Database::execute(
@@ -81,11 +82,10 @@ foreach ($admins as $admin) {
     ]);
 
     if ($chosen === null) {
-        printf("%s\t%s\n", (string) $admin['email'], $password);
+        printf("ROTATED %s %s\n", (string) $admin['email'], $password);
     } else {
-        printf("%s\t(password set from --password)\n", (string) $admin['email']);
+        printf("ROTATED %s (password set from --password)\n", (string) $admin['email']);
     }
 }
 
-printf("Rotated %d admin account(s).\n", count($admins));
 exit(0);
