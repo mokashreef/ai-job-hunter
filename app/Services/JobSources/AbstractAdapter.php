@@ -109,12 +109,15 @@ abstract class AbstractAdapter implements JobSourceInterface
         if ($currency === null) {
             $currency = Text::firstMatching($text, ['€' => 'EUR', '£' => 'GBP', '$' => 'USD', 'USD' => 'USD', 'EUR' => 'EUR', 'GBP' => 'GBP', 'CAD' => 'CAD', 'AUD' => 'AUD', 'INR' => 'INR']);
         }
-        preg_match_all('/(\d[\d,.]*)\s*(k|m)?/i', $text, $m, PREG_SET_ORDER);
+        preg_match_all('/(\d[\d,.]*)\s*(k|m)?/i', $text, $m, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
         $numbers = [];
-        foreach ($m as $match) {
-            $raw = str_replace(',', '', $match[1]);
+        foreach ($m as $index => $match) {
+            $raw = str_replace(',', '', (string) $match[1][0]);
             $n = (float) $raw;
-            $suffix = strtolower($match[2] ?? '');
+            $suffix = strtolower((string) ($match[2][0] ?? ''));
+            if ($suffix === '') {
+                $suffix = $this->sharedRangeSuffix($text, $m, $index);
+            }
             if ($suffix === 'k') {
                 $n *= 1000;
             } elseif ($suffix === 'm') {
@@ -128,6 +131,39 @@ abstract class AbstractAdapter implements JobSourceInterface
             return [null, null, $currency];
         }
         return [min($numbers), max($numbers), $currency];
+    }
+
+    /**
+     * A range such as "$80-100k" writes the unit once, on the upper bound.
+     * When a bare number sits next to a suffixed one across a range separator,
+     * both bounds share that unit instead of the bare number being dropped.
+     *
+     * @param array<int,array<int,array{0:string,1:int}>> $matches PREG_OFFSET_CAPTURE rows
+     */
+    private function sharedRangeSuffix(string $text, array $matches, int $index): string
+    {
+        $separator = '/^[\s]*(?:-|–|—|to|and)[\s]*$/iu';
+        $current = $matches[$index][0];
+        $end = $current[1] + strlen($current[0]);
+
+        if (isset($matches[$index + 1])) {
+            $next = $matches[$index + 1];
+            $nextSuffix = strtolower((string) ($next[2][0] ?? ''));
+            if ($nextSuffix !== '' && preg_match($separator, substr($text, $end, $next[0][1] - $end))) {
+                return $nextSuffix;
+            }
+        }
+
+        if ($index > 0) {
+            $previous = $matches[$index - 1];
+            $previousSuffix = strtolower((string) ($previous[2][0] ?? ''));
+            $previousEnd = $previous[0][1] + strlen($previous[0][0]);
+            if ($previousSuffix !== '' && preg_match($separator, substr($text, $previousEnd, $current[1] - $previousEnd))) {
+                return $previousSuffix;
+            }
+        }
+
+        return '';
     }
 
     protected function detectCountry(?string $location): ?string
