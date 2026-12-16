@@ -12,6 +12,10 @@ All notable changes to AI Job Hunter are documented here. The format follows [Ke
 
 - **Database** — transient MySQL connection failures (driver codes 2002/2006/2013, `operation not permitted`, too many connections, server gone away) are retried with a short backoff instead of failing the request, and a failed connect no longer leaves a cached handle.
 
+### Fixed
+
+- **Salary parsing** — ranges that write the unit only once (`$80-100k`, `80k-100`, `€50k–€70k`) now keep both bounds instead of dropping the bare number, so the stored minimum is no longer the same as the maximum.
+
 ## [1.0.0] — 2026-12-13
 
 First public release.

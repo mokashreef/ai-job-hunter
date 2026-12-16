@@ -514,6 +514,33 @@ test('all six source adapters implement the interface and validate jobs', functi
     assertTrue($lever instanceof \App\Services\JobSources\JobSourceInterface);
 });
 
+test('salary ranges share the unit suffix written on either bound', function (): void {
+    $adapter = SourceRegistry::make('RemotiveAdapter', 'remotive');
+    $base = [
+        'id' => 9001,
+        'url' => 'https://remotive.com/remote-jobs/qa/salary-fixture',
+        'title' => 'Senior PHP Engineer',
+        'company_name' => 'Salary Fixture Ltd',
+        'description' => 'Build PHP services.',
+        'candidate_required_location' => 'Worldwide',
+    ];
+
+    $cases = [
+        '$80-100k' => [80000.0, 100000.0, 'USD'],
+        '$90-120K' => [90000.0, 120000.0, 'USD'],
+        '80k-100' => [80000.0, 100000.0, null],
+        '€50k–€70k' => [50000.0, 70000.0, 'EUR'],
+    ];
+
+    foreach ($cases as $salary => [$min, $max, $currency]) {
+        $job = $adapter->normalizeJob($base + ['salary' => $salary]);
+        assertTrue($job !== null);
+        assertSame($min, $job['salary_min'], $salary . ' min');
+        assertSame($max, $job['salary_max'], $salary . ' max');
+        assertSame($currency, $job['salary_currency'], $salary . ' currency');
+    }
+});
+
 test('Greenhouse refuses to run without configured boards', function (): void {
     $adapter = SourceRegistry::make('GreenhouseAdapter', 'greenhouse');
     try {
