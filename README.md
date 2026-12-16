@@ -1,5 +1,7 @@
 # AI Job Hunter · صيّاد الوظائف الذكي
 
+[![CI](https://github.com/mokashreef/ai-job-hunter/actions/workflows/ci.yml/badge.svg)](https://github.com/mokashreef/ai-job-hunter/actions/workflows/ci.yml)
+
 A free, self-hosted job discovery and application workspace built with plain PHP and MySQL for shared hosting. It collects real jobs from public APIs and feeds, explains how well each one fits your profile, prepares honest application documents, and tracks what you sent.
 
 Developed by **Mohammad Abu Khashreef** as part of the **Code Elta6ur** ecosystem.
@@ -137,7 +139,7 @@ php tests/run.php
 php tests/run.php --filter=eligibility
 ```
 
-The suite builds the real schema through a SQLite dialect converter and covers matching, eligibility, deduplication, resume parsing, PDF/DOCX generation, queues, authentication, rate limiting, mail behaviour, application guards, auto-apply caps, AI fallback and rejection of invented AI output. Latest local run: **40 passed, 0 failed**.
+The suite builds the real schema through a SQLite dialect converter and covers matching, eligibility, deduplication, resume parsing, PDF/DOCX generation, queues, authentication, rate limiting, mail behaviour, application guards, auto-apply caps, AI fallback and rejection of invented AI output. Latest local run: **41 passed, 0 failed**. GitHub Actions runs `composer validate`, the PHP linter and this suite on PHP 8.3 and 8.4 for every push to `main` and every pull request.
 
 Details: [docs/TESTING.md](docs/TESTING.md).
 
