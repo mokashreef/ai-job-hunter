@@ -147,6 +147,7 @@ final class JobIngestionService
             'last_verified_at'   => $now,
             'status'             => $status,
             'eligibility_json'   => isset($job['eligibility_json']) ? (string) $job['eligibility_json'] : null,
+            'fingerprint'        => $fingerprint,
             'updated_at'         => $now,
         ];
 
@@ -166,7 +167,17 @@ final class JobIngestionService
             if (($existing['status'] ?? '') === 'closed' && $status === 'active') {
                 $data['status'] = 'closed';
             }
-            Database::update('jobs', $data, 'id = ?', [$existing['id']]);
+            try {
+                Database::update('jobs', $data, 'id = ?', [$existing['id']]);
+            } catch (\PDOException $e) {
+                // A renamed listing can collide with another row's fingerprint.
+                // Keep the stored fingerprint rather than failing the refresh.
+                if (!Database::isUniqueViolation($e)) {
+                    throw $e;
+                }
+                unset($data['fingerprint']);
+                Database::update('jobs', $data, 'id = ?', [$existing['id']]);
+            }
             self::syncSkills((int) $existing['id'], (array) ($job['required_skills'] ?? []));
             return 'updated';
         }
@@ -175,7 +186,6 @@ final class JobIngestionService
         $data['source_id'] = (int) $source['id'];
         $data['collected_at'] = $now;
         $data['created_at'] = $now;
-        $data['fingerprint'] = $fingerprint;
         $id = Database::insert('jobs', $data);
         self::syncSkills($id, (array) ($job['required_skills'] ?? []));
         return 'inserted';
