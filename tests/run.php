@@ -502,6 +502,38 @@ test('re-ingesting the same job updates instead of duplicating', function (): vo
     assertSame(1, Database::count('jobs', 'company = ?', ['Dedupe Ltd']), 'no duplicate row');
 });
 
+test('re-ingesting a renamed job rotates its fingerprint instead of hijacking another listing', function (): void {
+    $source = Database::first('SELECT * FROM job_sources WHERE slug = ?', ['remotive']) ?? [];
+    $job = [
+        'external_id' => 'ingest-fp-1',
+        'title' => 'Platform Engineer',
+        'company' => 'Fingerprint Ltd',
+        'description' => 'PHP role',
+        'location' => 'Remote',
+        'original_url' => 'https://example.com/jobs/fp-1',
+        'application_method' => 'external',
+        'required_skills' => ['PHP'],
+    ];
+    assertSame('inserted', JobIngestionService::save($source, $job));
+    $oldFingerprint = JobIngestionService::fingerprint('Fingerprint Ltd', 'Platform Engineer', 'Remote');
+    $newFingerprint = JobIngestionService::fingerprint('Fingerprint Ltd', 'Staff Platform Engineer', 'Remote');
+    assertSame($oldFingerprint, (string) Database::value('SELECT fingerprint FROM jobs WHERE external_id = ?', ['ingest-fp-1']));
+
+    $job['title'] = 'Staff Platform Engineer';
+    assertSame('updated', JobIngestionService::save($source, $job));
+    assertSame($newFingerprint, (string) Database::value('SELECT fingerprint FROM jobs WHERE external_id = ?', ['ingest-fp-1']));
+
+    // A different listing that happens to reuse the old title must not be
+    // matched to the renamed row by its stale fingerprint.
+    $other = $job;
+    $other['external_id'] = 'ingest-fp-2';
+    $other['title'] = 'Platform Engineer';
+    $other['original_url'] = 'https://example.com/jobs/fp-2';
+    assertSame('inserted', JobIngestionService::save($source, $other));
+    assertSame(2, Database::count('jobs', 'company = ?', ['Fingerprint Ltd']));
+    assertSame('Staff Platform Engineer', (string) Database::value('SELECT title FROM jobs WHERE external_id = ?', ['ingest-fp-1']));
+});
+
 test('all six source adapters implement the interface and validate jobs', function (): void {
     $adapters = SourceRegistry::available();
     assertSame(6, count($adapters));

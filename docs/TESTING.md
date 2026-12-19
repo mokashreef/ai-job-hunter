@@ -22,7 +22,7 @@ This is a test/evaluation path, not a production option. The installer only offe
 AI Job Hunter — test suite
 PHP 8.2.33 · SQLite 3.53.2
 
-Passed: 42   Failed: 0   Skipped: 0
+Passed: 43   Failed: 0   Skipped: 0
 ```
 
 ## Coverage
@@ -64,6 +64,7 @@ Passed: 42   Failed: 0   Skipped: 0
 | fingerprints deduplicate case and punctuation variants | `Acme, Inc.` matches `ACME INC`. |
 | tracking parameters are stripped from job URLs | `utm_*` removed, meaningful params kept. |
 | re-ingesting the same job updates instead of duplicating | `inserted` then `updated`, one row. |
+| re-ingesting a renamed job rotates its fingerprint instead of hijacking another listing | A renamed row gets the new fingerprint; a later listing with the old title inserts as a separate job. |
 | all six source adapters implement the interface and validate jobs | Registry completeness and invalid-URL rejection. |
 | Greenhouse refuses to run without configured boards | Clear `SourceException` instead of silent empty results. |
 
