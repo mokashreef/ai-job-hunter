@@ -8,6 +8,7 @@ All notable changes to AI Job Hunter are documented here. The format follows [Ke
 
 - **Continuous integration** — a GitHub Actions workflow validates `composer.json`, lints every PHP file and runs the full test suite on PHP 8.3 and 8.4 for pushes to `main` and pull requests, with a CI badge in the README and weekly Dependabot updates for the actions it uses.
 - **Maintenance CLI** — `tools/status.php` (read-only environment, mail, cron-secret state, admins, AI providers and queue sizes without printing secrets), `tools/reset-admin-password.php` (rotates an admin password from the shell and signs out its sessions) and `tools/configure.php` (writes SMTP settings and `app.env` into `config.php` after a real AUTH handshake, with a timestamped backup).
+- **Arabic resume parsing** — section detection now recognises Arabic headings for summary, experience, education, skills, projects, certifications, languages and awards, so Arabic CVs populate summary, experience, education and skills instead of returning empty sections.
 
 ### Changed
 

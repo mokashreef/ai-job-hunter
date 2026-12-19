@@ -598,6 +598,27 @@ test('resume text parser extracts contact details, skills and sections', functio
     assertTrue(in_array('education', $parsed['sections'], true), 'education section detected');
 });
 
+test('resume parser recognises Arabic section headings', function (): void {
+    $text = "محمد أبو خشريف\nمهندس برمجيات\nGaza, PS\nmohammad@example.test\n\n"
+        . "الملخص\nمهندس برمجيات بخبرة ست سنوات في PHP و MySQL وبناء واجهات برمجة التطبيقات.\n\n"
+        . "الخبرات العملية\nمهندس أول — شركة غزة التقنية\nبناء واجهات برمجة التطبيقات وقيادة فريق صغير.\n\n"
+        . "التعليم\nبكالوريوس علوم حاسوب — الجامعة الإسلامية في غزة\n\n"
+        . "المهارات\nPHP, MySQL, Docker, Git\n\n"
+        . "اللغات\nالعربية (اللغة الأم), الإنجليزية (C1)";
+    $parsed = ResumeParser::analyze($text);
+    assertSame('محمد أبو خشريف', $parsed['name']);
+    assertSame('mohammad@example.test', $parsed['email']);
+    assertTrue(in_array('summary', $parsed['sections'], true), 'Arabic summary heading detected');
+    assertTrue(in_array('experience', $parsed['sections'], true), 'Arabic experience heading detected');
+    assertTrue(in_array('education', $parsed['sections'], true), 'Arabic education heading detected');
+    assertTrue(in_array('skills', $parsed['sections'], true), 'Arabic skills heading detected');
+    assertTrue(in_array('languages', $parsed['sections'], true), 'Arabic languages heading detected');
+    assertContains('بخبرة ست سنوات', $parsed['summary']);
+    assertContains('بناء واجهات برمجة التطبيقات', $parsed['experience_text']);
+    assertContains('الجامعة الإسلامية', $parsed['education_text']);
+    assertTrue(in_array('PHP', $parsed['skills'], true), 'PHP skill detected in Arabic resume');
+});
+
 test('resume file extraction accepts TXT and rejects empty/oversized files', function () use ($tmpDir): void {
     $txt = ResumeParser::extract(__DIR__ . '/fixtures/resume.txt', 'txt');
     assertTrue($txt['ok']);
