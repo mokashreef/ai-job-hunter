@@ -373,14 +373,38 @@ final class ResumeParser
     private static function splitSections(string $text): array
     {
         $known = [
-            'summary' => ['summary', 'professional summary', 'profile', 'about', 'about me', 'objective', 'career objective'],
-            'experience' => ['experience', 'work experience', 'professional experience', 'employment', 'employment history', 'work history', 'career history'],
-            'education' => ['education', 'academic background', 'academics', 'qualifications', 'education & training'],
-            'skills' => ['skills', 'technical skills', 'core skills', 'core competencies', 'expertise', 'technologies', 'tools'],
-            'projects' => ['projects', 'personal projects', 'selected projects'],
-            'certifications' => ['certifications', 'certificates', 'licenses', 'certifications & licenses'],
-            'languages' => ['languages', 'language skills'],
-            'awards' => ['awards', 'honors', 'achievements'],
+            'summary' => [
+                'summary', 'professional summary', 'profile', 'about', 'about me', 'objective', 'career objective',
+                'الملخص', 'الملخص المهني', 'نبذة', 'نبذة عني', 'الملف الشخصي', 'الهدف الوظيفي', 'الهدف المهني',
+            ],
+            'experience' => [
+                'experience', 'work experience', 'professional experience', 'employment', 'employment history', 'work history', 'career history',
+                'الخبرة', 'الخبرات', 'الخبرة العملية', 'الخبرات العملية', 'الخبرة المهنية', 'الخبرات المهنية', 'التاريخ الوظيفي',
+            ],
+            'education' => [
+                'education', 'academic background', 'academics', 'qualifications', 'education & training',
+                'التعليم', 'المؤهل العلمي', 'المؤهلات العلمية', 'المؤهلات', 'الدراسة', 'التعليم والتدريب',
+            ],
+            'skills' => [
+                'skills', 'technical skills', 'core skills', 'core competencies', 'expertise', 'technologies', 'tools',
+                'المهارات', 'المهارات التقنية', 'الكفاءات', 'الكفاءات الأساسية',
+            ],
+            'projects' => [
+                'projects', 'personal projects', 'selected projects',
+                'المشاريع', 'المشاريع الشخصية', 'مشاريع شخصية', 'مشاريع مختارة',
+            ],
+            'certifications' => [
+                'certifications', 'certificates', 'licenses', 'certifications & licenses',
+                'الشهادات', 'شهادات', 'الدورات', 'الدورات التدريبية', 'الشهادات والدورات',
+            ],
+            'languages' => [
+                'languages', 'language skills',
+                'اللغات', 'اللغة',
+            ],
+            'awards' => [
+                'awards', 'honors', 'achievements',
+                'الجوائز', 'الإنجازات', 'الأوسمة',
+            ],
         ];
         $all = [];
         foreach ($known as $group) {

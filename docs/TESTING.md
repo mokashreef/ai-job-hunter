@@ -22,7 +22,7 @@ This is a test/evaluation path, not a production option. The installer only offe
 AI Job Hunter — test suite
 PHP 8.2.33 · SQLite 3.53.2
 
-Passed: 43   Failed: 0   Skipped: 0
+Passed: 44   Failed: 0   Skipped: 0
 ```
 
 ## Coverage
@@ -73,6 +73,7 @@ Passed: 43   Failed: 0   Skipped: 0
 | Test | What it proves |
 | --- | --- |
 | resume text parser extracts contact details, skills and sections | Name, email, LinkedIn, skills (PHP, PostgreSQL), summary, section detection. |
+| resume parser recognises Arabic section headings | Arabic summary, experience, education, skills and languages headings populate the matching fields. |
 | resume file extraction accepts TXT and rejects empty files | Format handling and `empty_file` error. |
 | PDF writer produces a valid dependency-free PDF and refuses Arabic | `%PDF` header, `%%EOF`, Latin accepted, Arabic rejected by `supports()`. |
 | DOCX writer preserves Arabic Unicode in a real ZIP package | Valid ZIP, Arabic text in `word/document.xml`, `w:rtl` present. |
