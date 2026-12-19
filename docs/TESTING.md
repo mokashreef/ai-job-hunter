@@ -22,7 +22,7 @@ This is a test/evaluation path, not a production option. The installer only offe
 AI Job Hunter — test suite
 PHP 8.2.33 · SQLite 3.53.2
 
-Passed: 39   Failed: 0   Skipped: 0
+Passed: 42   Failed: 0   Skipped: 0
 ```
 
 ## Coverage
@@ -75,6 +75,7 @@ Passed: 39   Failed: 0   Skipped: 0
 | resume file extraction accepts TXT and rejects empty files | Format handling and `empty_file` error. |
 | PDF writer produces a valid dependency-free PDF and refuses Arabic | `%PDF` header, `%%EOF`, Latin accepted, Arabic rejected by `supports()`. |
 | DOCX writer preserves Arabic Unicode in a real ZIP package | Valid ZIP, Arabic text in `word/document.xml`, `w:rtl` present. |
+| DOCX writer emits real bullet numbering and honours RTL alignment defaults | `numbering.xml` plus content type and relationship, `numPr` in document, no `w:numbering` in styles, right alignment by default for RTL and RTL detected from any Arabic content. |
 | Arabic resumes prefer DOCX while Latin resumes keep PDF | Format selection logic. |
 
 ### Queue, auth and mail

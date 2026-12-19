@@ -15,6 +15,7 @@ All notable changes to AI Job Hunter are documented here. The format follows [Ke
 
 ### Fixed
 
+- **DOCX resumes** — generated packages now include a real `word/numbering.xml` part (with its content type and relationship) so experience bullets render as bullets in Word instead of plain paragraphs, the invalid inline `w:numbering` element is gone from `styles.xml`, right-to-left documents default to right alignment unless a block asks otherwise, and any Arabic content anywhere in the resume marks the DOCX as RTL.
 - **Salary parsing** — ranges that write the unit only once (`$80-100k`, `80k-100`, `€50k–€70k`) now keep both bounds instead of dropping the bare number, so the stored minimum is no longer the same as the maximum.
 
 ## [1.0.0] — 2026-12-13

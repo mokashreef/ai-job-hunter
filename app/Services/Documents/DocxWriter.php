@@ -9,7 +9,7 @@ namespace App\Services\Documents;
  */
 final class DocxWriter
 {
-    /** @var array<int,array{text:string,style?:string,bold?:bool,size?:int,bullet?:bool,align?:string}> */
+    /** @var array<int,array{text:string,style?:string,bold?:bool,size?:int,bullet?:bool,align?:?string}> */
     private array $blocks = [];
     private string $title;
     private bool $rtl = false;
@@ -24,7 +24,7 @@ final class DocxWriter
         $this->rtl = $rtl;
     }
 
-    public function add(string $text, string $style = 'Normal', bool $bold = false, ?int $size = null, string $align = 'left'): void
+    public function add(string $text, string $style = 'Normal', bool $bold = false, ?int $size = null, ?string $align = null): void
     {
         $this->blocks[] = ['text' => $text, 'style' => $style, 'bold' => $bold, 'size' => $size, 'align' => $align];
     }
@@ -54,7 +54,9 @@ final class DocxWriter
         $zip->addFromString('[Content_Types].xml', $this->contentTypes());
         $zip->addFromString('_rels/.rels', $this->rels());
         $zip->addFromString('word/document.xml', $document);
+        $zip->addFromString('word/_rels/document.xml.rels', $this->documentRels());
         $zip->addFromString('word/styles.xml', $this->styles());
+        $zip->addFromString('word/numbering.xml', $this->numbering());
         $zip->addFromString('docProps/core.xml', $this->coreProps());
         $zip->addFromString('docProps/app.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>AI Job Hunter</Application></Properties>');
         $zip->close();
@@ -123,6 +125,7 @@ final class DocxWriter
             . '<Default Extension="xml" ContentType="application/xml"/>'
             . '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
             . '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
+            . '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>'
             . '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>'
             . '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>'
             . '</Types>';
@@ -138,6 +141,28 @@ final class DocxWriter
             . '</Relationships>';
     }
 
+    private function documentRels(): string
+    {
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+            . '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>'
+            . '</Relationships>';
+    }
+
+    private function numbering(): string
+    {
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            . '<w:abstractNum w:abstractNumId="0">'
+            . '<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/><w:lvlJc w:val="left"/>'
+            . '<w:pPr><w:ind w:left="360" w:hanging="360"/></w:pPr>'
+            . '<w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:hint="default"/></w:rPr></w:lvl>'
+            . '</w:abstractNum>'
+            . '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>'
+            . '</w:numbering>';
+    }
+
     private function styles(): string
     {
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -149,7 +174,6 @@ final class DocxWriter
             . '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:rPr><w:b/><w:sz w:val="26"/><w:color w:val="0F4C4C"/></w:rPr></w:style>'
             . '<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:rPr><w:b/><w:sz w:val="22"/></w:rPr></w:style>'
             . '<w:style w:type="paragraph" w:styleId="ListBullet"><w:name w:val="List Bullet"/><w:basedOn w:val="Normal"/><w:pPr><w:ind w:left="360" w:hanging="360"/></w:pPr></w:style>'
-            . '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>'
             . '</w:styles>';
     }
 

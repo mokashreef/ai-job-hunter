@@ -608,6 +608,56 @@ test('DOCX writer preserves Arabic Unicode in a real ZIP package', function () u
     assertContains('w:rtl', $xml);
 });
 
+test('DOCX writer emits real bullet numbering and honours RTL alignment defaults', function () use ($tmpDir): void {
+    $writer = new DocxWriter('RTL resume');
+    $writer->setRtl(true);
+    $writer->add('محمد أبو خشريف', 'Title', true);
+    $writer->bullet('Built PHP payment APIs');
+    $rtlPath = $tmpDir . '/cv-rtl.docx';
+    file_put_contents($rtlPath, $writer->build());
+    $zip = new ZipArchive();
+    assertSame(true, $zip->open($rtlPath));
+    $document = (string) $zip->getFromName('word/document.xml');
+    $numbering = (string) $zip->getFromName('word/numbering.xml');
+    $rels = (string) $zip->getFromName('word/_rels/document.xml.rels');
+    $types = (string) $zip->getFromName('[Content_Types].xml');
+    $styles = (string) $zip->getFromName('word/styles.xml');
+    $zip->close();
+    assertContains('<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>', $document);
+    assertContains('w:numFmt w:val="bullet"', $numbering);
+    assertContains('<w:num w:numId="1">', $numbering);
+    assertContains('relationships/numbering', $rels);
+    assertContains('/word/numbering.xml', $types);
+    assertNotContains('<w:numbering', $styles);
+    assertContains('<w:bidi/>', $document);
+    assertContains('<w:jc w:val="right"/>', $document);
+    assertNotContains('<w:jc w:val="left"/>', $document);
+
+    $ltr = new DocxWriter('Latin resume');
+    $ltr->add('Jane Doe', 'Title', true);
+    $ltrPath = $tmpDir . '/cv-ltr.docx';
+    file_put_contents($ltrPath, $ltr->build());
+    $ltrZip = new ZipArchive();
+    assertSame(true, $ltrZip->open($ltrPath));
+    $ltrDocument = (string) $ltrZip->getFromName('word/document.xml');
+    $ltrZip->close();
+    assertNotContains('<w:bidi/>', $ltrDocument);
+    assertNotContains('<w:jc w:val="left"/>', $ltrDocument);
+
+    $mixed = ResumeDocumentService::toDocx([
+        'header' => ['name' => 'Sara Khalil'],
+        'summary' => '',
+        'experience' => [['title' => 'Engineer', 'company' => 'Gaza Tech', 'description' => 'قاد فريقاً هندسياً']],
+    ]);
+    $mixedPath = $tmpDir . '/cv-mixed.docx';
+    file_put_contents($mixedPath, $mixed);
+    $mixedZip = new ZipArchive();
+    assertSame(true, $mixedZip->open($mixedPath));
+    $mixedDocument = (string) $mixedZip->getFromName('word/document.xml');
+    $mixedZip->close();
+    assertContains('<w:bidi/>', $mixedDocument);
+});
+
 test('Arabic resumes prefer DOCX while Latin resumes keep PDF', function (): void {
     $arabic = ['summary' => 'مهندس برمجيات', 'experience' => []];
     $latin = ['summary' => 'Backend engineer', 'experience' => []];

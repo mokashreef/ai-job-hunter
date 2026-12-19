@@ -237,7 +237,7 @@ final class ResumeDocumentService
     public static function toDocx(array $content): string
     {
         $header = $content['header'] ?? [];
-        $rtl = !PdfWriter::supports((string) ($header['name'] ?? '') . ' ' . (string) ($content['summary'] ?? ''));
+        $rtl = self::hasNonLatin($content);
         $doc = new DocxWriter(trim((string) ($header['name'] ?? 'Resume')) . ' — Resume');
         $doc->setRtl($rtl);
         $doc->add((string) ($header['name'] ?? 'Resume'), 'Title', true);
