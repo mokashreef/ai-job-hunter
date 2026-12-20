@@ -44,6 +44,29 @@ $router->group(['middleware' => ['installed']], static function (Router $router)
     $router->get('/terms', [PageController::class, 'terms']);
     $router->get('/jobs', [JobController::class, 'index']);
     $router->get('/jobs/{id}', [JobController::class, 'show']);
+    $router->get('/sitemap.xml', static function (): void {
+        $base = rtrim((string) config('app.url', 'https://aijob.code-elta6ur.net'), '/');
+        $urls = [['/', null], ['/jobs', null], ['/about', null], ['/faq', null], ['/privacy', null], ['/terms', null]];
+        try {
+            $rows = \App\Core\Database::select("SELECT id, COALESCE(published_at, collected_at) AS lm FROM jobs WHERE status = 'active' ORDER BY id DESC LIMIT 45000");
+            foreach ($rows as $row) {
+                $urls[] = ['/jobs/' . (int) $row['id'], $row['lm'] ?? null];
+            }
+        } catch (\Throwable $e) {
+            // Sitemap should still serve static pages when DB is unavailable.
+        }
+        header('Content-Type: application/xml; charset=utf-8');
+        echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
+        echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . "\n";
+        foreach ($urls as [$path, $lm]) {
+            echo '  <url><loc>' . htmlspecialchars($base . $path, ENT_XML1) . '</loc>';
+            if ($lm) {
+                echo '<lastmod>' . date('Y-m-d', strtotime((string) $lm)) . '</lastmod>';
+            }
+            echo '</url>' . "\n";
+        }
+        echo '</urlset>' . "\n";
+    });
 
     $router->get('/locale/{locale}', [LocaleController::class, 'switch'], ['installed']);
 });

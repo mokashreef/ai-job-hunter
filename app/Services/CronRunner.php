@@ -16,7 +16,7 @@ use App\Core\RateLimiter;
  */
 final class CronRunner
 {
-    private const TASKS = ['maintenance', 'sources', 'verify', 'matches', 'emails', 'queue', 'autoapply', 'digest'];
+    private const TASKS = ['maintenance', 'sources', 'verify', 'matches', 'emails', 'queue', 'autoapply', 'digest', 'reminders'];
 
     /** @return string[] */
     public static function tasks(): array
@@ -101,6 +101,7 @@ final class CronRunner
             'queue' => self::queue(),
             'autoapply' => self::autoapply(),
             'digest' => self::digest(),
+            'reminders' => self::reminders(),
             default => throw new \RuntimeException('Unknown task'),
         };
     }
@@ -261,6 +262,44 @@ final class CronRunner
         }
         Lang::load($previous, false);
         return [$created, sprintf('notified=%d candidates=%d', $created, count($rows))];
+    }
+
+    /** @return array{0:int,1:string} */
+    private static function reminders(): array
+    {
+        $today = gmdate('Y-m-d');
+        $rows = Database::select(
+            "SELECT a.id, a.user_id, a.follow_up_at, j.title, j.company"
+            . ' FROM applications a'
+            . ' JOIN jobs j ON j.id = a.job_id'
+            . ' JOIN users u ON u.id = a.user_id'
+            . " WHERE a.follow_up_at IS NOT NULL AND a.follow_up_at <= ?"
+            . " AND a.status NOT IN ('rejected','withdrawn')"
+            . " AND u.status = 'active'"
+            . ' ORDER BY a.follow_up_at ASC LIMIT 100',
+            [$today]
+        );
+        $previous = Lang::locale();
+        $created = 0;
+        foreach ($rows as $row) {
+            $userId = (int) $row['user_id'];
+            $link = '/applications/' . (int) $row['id'];
+            $locale = (string) Database::value('SELECT locale FROM user_settings WHERE user_id = ?', [$userId], 'en');
+            Lang::load($locale !== '' ? $locale : 'en', false);
+            $createdThis = NotificationService::notifyOnce(
+                $userId,
+                'follow_up',
+                __('notifications.follow_up_title'),
+                __('notifications.follow_up_body', ['job' => (string) $row['title'] . ' — ' . (string) $row['company']]),
+                $link,
+                24
+            );
+            if ($createdThis) {
+                $created++;
+            }
+        }
+        Lang::load($previous, false);
+        return [$created, sprintf('notified=%d due=%d', $created, count($rows))];
     }
 
     /** @return array{0:int,1:string} */
