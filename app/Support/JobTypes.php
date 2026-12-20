@@ -29,20 +29,36 @@ final class JobTypes
         $map = [
             'full_time' => ['full time', 'full-time', 'fulltime', 'permanent', 'regular full time', 'full time employee', 'f/t'],
             'part_time' => ['part time', 'part-time', 'parttime', 'p/t'],
-            'contract'  => ['contract', 'contractor', 'fixed term', 'fixed-term', 'fixed term contract', 'b2b'],
-            'freelance' => ['freelance', 'freelancer', 'independent contractor'],
+            'freelance' => ['freelance', 'freelancer', 'independent contractor', 'independent contractors'],
+            'contract'  => ['contract', 'contractor', 'contractors', 'fixed term', 'fixed-term', 'fixed term contract', 'b2b'],
             'internship' => ['internship', 'intern', 'trainee', 'traineeship', 'graduate program'],
             'temporary' => ['temporary', 'temp', 'seasonal', 'locum'],
             'volunteer' => ['volunteer', 'voluntary'],
         ];
         foreach ($map as $canonical => $aliases) {
             foreach ($aliases as $alias) {
-                if ($v === $alias || str_contains($v, $alias)) {
+                if ($v === $alias) {
+                    return $canonical;
+                }
+            }
+        }
+        foreach ($map as $canonical => $aliases) {
+            foreach ($aliases as $alias) {
+                if (self::containsWord($v, $alias)) {
                     return $canonical;
                 }
             }
         }
         return 'other';
+    }
+
+    /** Whole-word/phrase match so "intern" does not match "internal" or "contract" match "contractor". */
+    private static function containsWord(string $haystack, string $needle): bool
+    {
+        if ($needle === '') {
+            return false;
+        }
+        return (bool) preg_match('/(?<![\p{L}\p{N}])' . preg_quote($needle, '/') . '(?![\p{L}\p{N}])/u', $haystack);
     }
 
     public static function label(?string $value): string
@@ -90,7 +106,7 @@ final class JobTypes
         }
         foreach ($map as $canonical => $aliases) {
             foreach ($aliases as $alias) {
-                if (mb_strlen($alias) >= 4 && str_contains($v, $alias)) {
+                if (self::containsWord($v, $alias)) {
                     return $canonical;
                 }
             }
