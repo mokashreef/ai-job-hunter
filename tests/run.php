@@ -1141,6 +1141,33 @@ test('cloud AI failure falls back to the local engine with the real error', func
     AiManager::setProviderOverride(null);
 });
 
+// --------------------------------------------------------------- reminders
+
+test('cron reminders notify once for due application follow-ups', function () use ($makeJob, $makeApplication, $userId): void {
+    $job = $makeJob([
+        'title' => 'Follow Up Engineer',
+        'company' => 'Reminder Co',
+        'original_url' => 'https://example.test/jobs/follow-up',
+        'fingerprint' => hash('sha256', 'job-follow-up'),
+    ]);
+    $appId = $makeApplication($job, [
+        'status' => 'submitted',
+        'follow_up_at' => gmdate('Y-m-d', time() - 86400),
+        'updated_at' => now(),
+    ]);
+    Database::execute('DELETE FROM notifications WHERE user_id = ? AND type = ?', [$userId, 'follow_up']);
+
+    $first = \App\Services\CronRunner::run('reminders');
+    assertTrue(($first['reminders']['ok'] ?? false) === true, 'reminders task ok');
+    $count = (int) Database::value('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND type = ? AND link = ?', [$userId, 'follow_up', '/applications/' . $appId], 0);
+    assertSame(1, $count, 'one follow-up notification created');
+
+    $second = \App\Services\CronRunner::run('reminders');
+    assertTrue(($second['reminders']['ok'] ?? false) === true, 'reminders task ok on rerun');
+    $count2 = (int) Database::value('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND type = ? AND link = ?', [$userId, 'follow_up', '/applications/' . $appId], 0);
+    assertSame(1, $count2, 'follow-up notification not duplicated within window');
+});
+
 // ----------------------------------------------------------------- branding
 
 test('branding and bilingual language files are present and in parity', function (): void {
