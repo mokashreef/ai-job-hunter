@@ -88,6 +88,17 @@ final class EligibilityAnalyzer
             if ($code !== null) {
                 $allowed[] = $code;
                 $resolvedNames++;
+                continue;
+            }
+            // Sources often send qualified labels such as "USA Only" or "EU Only".
+            $parsed = self::parseLocationWindow($name);
+            if ($parsed['worldwide']) {
+                $worldwide = true;
+                $resolvedNames++;
+            } elseif ($parsed['codes'] !== [] || $parsed['scopes'] !== []) {
+                $scopes = array_merge($scopes, $parsed['scopes']);
+                $allowed = array_merge($allowed, $parsed['codes']);
+                $resolvedNames++;
             }
         }
         if ($resolvedNames > 0) {
@@ -313,7 +324,7 @@ final class EligibilityAnalyzer
             }
         }
         // Common short forms that are save to scan for in an eligibility window.
-        $shortMap = ['u.s.a.' => 'US', 'u.s.' => 'US', 'usa' => 'US', 'uk' => 'GB', 'u.k.' => 'GB', 'uae' => 'AE', 'ksa' => 'SA'];
+        $shortMap = ['u.s.a.' => 'US', 'u.s.' => 'US', 'usa' => 'US', 'us' => 'US', 'uk' => 'GB', 'u.k.' => 'GB', 'uae' => 'AE', 'ksa' => 'SA'];
         foreach ($shortMap as $needle => $code) {
             if (preg_match('/(?<![\p{L}])' . preg_quote($needle, '/') . '(?![\p{L}])/u', $window)) {
                 $codes[] = $code;

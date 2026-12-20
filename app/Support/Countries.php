@@ -158,7 +158,12 @@ final class Countries
         if ($needle === '') {
             return null;
         }
-        foreach (self::all() as $code => $row) {
+        $all = self::all();
+        $upper = strtoupper($needle);
+        if (isset($all[$upper])) {
+            return $upper;
+        }
+        foreach ($all as $code => $row) {
             if (mb_strtolower($row['en']) === $needle || mb_strtolower($row['ar']) === $needle) {
                 return $code;
             }
