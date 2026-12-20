@@ -37,6 +37,7 @@ use App\Services\ResumeDocumentService;
 use App\Services\ResumeParser;
 use App\Services\SourceRegistry;
 use App\Support\Countries;
+use App\Support\JobTypes;
 use App\Support\Skills;
 
 final class FakeAiProvider implements ProviderInterface
@@ -441,6 +442,21 @@ test('countries: codeFromName accepts ISO codes, names and aliases', function ()
     assertSame('DE', Countries::codeFromName('Germany'));
     assertSame('SA', Countries::codeFromName('KSA'));
     assertSame(null, Countries::codeFromName('Atlantis'));
+});
+
+test('job types and titles match aliases on word boundaries only', function (): void {
+    assertSame('senior', JobTypes::normalizeLevel('Senior Internal Auditor'));
+    assertSame('unknown', JobTypes::normalizeLevel('Internal Tools Engineer'));
+    assertSame('lead', JobTypes::normalizeLevel('International Sales Manager'));
+    assertSame('internship', JobTypes::normalizeLevel('Software Engineering Intern'));
+    assertSame('internship', JobTypes::normalizeLevel('Summer Internship'));
+    assertSame('junior', JobTypes::normalizeLevel('Jr. Developer'));
+    assertSame('senior', JobTypes::normalizeLevel('Sr. Software Engineer'));
+    assertSame('full_time', JobTypes::normalize('Full-Time'));
+    assertSame('freelance', JobTypes::normalize('Independent Contractor'));
+    assertSame('contract', JobTypes::normalize('Contractor'));
+    assertSame('contract', JobTypes::normalize('B2B Contract'));
+    assertSame('internship', JobTypes::normalize('International Internship Program'));
 });
 
 test('eligibility: MENA restriction accepts the candidate country', function (): void {
