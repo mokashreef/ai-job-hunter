@@ -469,9 +469,16 @@ final class MatchingEngine
     {
         $codes = [];
         foreach ((array) self::json($profile['work_countries'] ?? '[]') as $value) {
-            $value = strtoupper(substr((string) $value, 0, 2));
-            if ($value !== '' && count($value) === 2) {
-                $codes[] = $value;
+            $raw = trim((string) $value);
+            if ($raw === '') {
+                continue;
+            }
+            $code = Countries::codeFromName($raw);
+            if ($code === null && preg_match('/^[A-Za-z]{2}$/', $raw)) {
+                $code = strtoupper($raw);
+            }
+            if ($code !== null) {
+                $codes[] = $code;
             }
         }
         return array_values(array_unique($codes));

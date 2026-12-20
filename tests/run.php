@@ -540,6 +540,40 @@ test('matching never exceeds 92 when eligibility is unknown', function () use ($
     assertLessOrEqual(92, $match['score'], 'unknown eligibility cap');
 });
 
+test('matching resolves profile work countries without a precomputed eligibility result', function () use ($profileBundle, $makeJob): void {
+    $bundle = $profileBundle();
+    $bundle['profile']['work_countries'] = json_encode(['Palestine', 'United States']);
+    $job = Database::first('SELECT * FROM jobs WHERE id = ?', [$makeJob([
+        'title' => 'PHP Engineer',
+        'description' => 'Remote role open worldwide.',
+        'required_skills' => json_encode(['PHP']),
+        'eligibility_json' => json_encode(['restriction_names' => ['Worldwide']]),
+    ])]) ?? [];
+    $match = MatchingEngine::compute($job, $bundle['profile'], $bundle['skills'], $bundle['languages'], $bundle['experiences'], $bundle['education']);
+
+    assertSame('eligible', $match['eligibility']['status']);
+
+    $usOnly = Database::first('SELECT * FROM jobs WHERE id = ?', [$makeJob([
+        'title' => 'Onsite Engineer',
+        'description' => 'Onsite role in New York.',
+        'location' => 'New York, US',
+        'country' => 'United States',
+        'is_remote' => 'onsite',
+        'required_skills' => json_encode(['PHP']),
+        'eligibility_json' => json_encode(['restriction_names' => ['US Only']]),
+    ])]) ?? [];
+    $usProfile = $bundle['profile'];
+    $usProfile['country'] = 'US';
+    $matchUs = MatchingEngine::compute($usOnly, $usProfile, $bundle['skills'], $bundle['languages'], $bundle['experiences'], $bundle['education']);
+    assertSame('eligible', $matchUs['eligibility']['status']);
+
+    $palestineProfile = $bundle['profile'];
+    $palestineProfile['country'] = 'PS';
+    $palestineProfile['work_countries'] = json_encode(['Palestine']);
+    $matchPalestine = MatchingEngine::compute($usOnly, $palestineProfile, $bundle['skills'], $bundle['languages'], $bundle['experiences'], $bundle['education']);
+    assertSame('ineligible', $matchPalestine['eligibility']['status']);
+});
+
 // ---------------------------------------------------------------- ingestion
 
 test('fingerprints deduplicate case and punctuation variants', function (): void {
