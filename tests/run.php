@@ -604,6 +604,79 @@ test('matching resolves profile work countries without a precomputed eligibility
     assertSame('ineligible', $matchPalestine['eligibility']['status']);
 });
 
+
+// ---------------------------------------------------------------- salary period
+
+test('matching normalizes salary periods before comparing expected salary', function () use ($profileBundle, $makeJob): void {
+    $bundle = $profileBundle();
+    $bundle['profile']['expected_salary'] = 90000;
+    $bundle['profile']['salary_currency'] = 'USD';
+
+    $hourly = Database::first('SELECT * FROM jobs WHERE id = ?', [$makeJob([
+        'title' => 'Hourly PHP Engineer',
+        'required_skills' => json_encode(['PHP']),
+        'salary_min' => 40,
+        'salary_max' => 45,
+        'salary_currency' => 'USD',
+        'salary_period' => 'hour',
+    ])]) ?? [];
+    $hourlyMatch = MatchingEngine::compute($hourly, $bundle['profile'], $bundle['skills'], $bundle['languages'], $bundle['experiences'], $bundle['education'], ['status' => 'eligible', 'reasons' => []]);
+    $salaryRow = null;
+    foreach ($hourlyMatch['breakdown'] as $row) {
+        if (($row['key'] ?? '') === 'salary') { $salaryRow = $row; break; }
+    }
+    assertTrue($salaryRow !== null, 'salary row present');
+    assertSame(4.0, (float) $salaryRow['earned'], 'hourly $45 should meet $90k annual expectation');
+    assertSame('match.detail_salary', $salaryRow['detail']['key'] ?? '');
+
+    $monthly = Database::first('SELECT * FROM jobs WHERE id = ?', [$makeJob([
+        'title' => 'Monthly PHP Engineer',
+        'required_skills' => json_encode(['PHP']),
+        'salary_min' => 8000,
+        'salary_max' => 9000,
+        'salary_currency' => 'USD',
+        'salary_period' => 'month',
+    ])]) ?? [];
+    $monthlyMatch = MatchingEngine::compute($monthly, $bundle['profile'], $bundle['skills'], $bundle['languages'], $bundle['experiences'], $bundle['education'], ['status' => 'eligible', 'reasons' => []]);
+    foreach ($monthlyMatch['breakdown'] as $row) {
+        if (($row['key'] ?? '') === 'salary') { $salaryRow = $row; break; }
+    }
+    assertSame(4.0, (float) $salaryRow['earned'], 'monthly $9000 should meet $90k annual expectation');
+
+    $lowHourly = Database::first('SELECT * FROM jobs WHERE id = ?', [$makeJob([
+        'title' => 'Low Hourly PHP Engineer',
+        'required_skills' => json_encode(['PHP']),
+        'salary_min' => 15,
+        'salary_max' => 20,
+        'salary_currency' => 'USD',
+        'salary_period' => 'hour',
+    ])]) ?? [];
+    $lowMatch = MatchingEngine::compute($lowHourly, $bundle['profile'], $bundle['skills'], $bundle['languages'], $bundle['experiences'], $bundle['education'], ['status' => 'eligible', 'reasons' => []]);
+    foreach ($lowMatch['breakdown'] as $row) {
+        if (($row['key'] ?? '') === 'salary') { $salaryRow = $row; break; }
+    }
+    assertSame(0.5, (float) $salaryRow['earned'], 'hourly $20 should not meet $90k annual expectation');
+    $hasSalaryDq = false;
+    foreach ($lowMatch['disqualifiers'] as $dq) {
+        if (($dq['key'] ?? '') === 'match.dq_salary') { $hasSalaryDq = true; }
+    }
+    assertTrue($hasSalaryDq, 'low normalized salary should add salary disqualifier');
+
+    $yearly = Database::first('SELECT * FROM jobs WHERE id = ?', [$makeJob([
+        'title' => 'Yearly PHP Engineer',
+        'required_skills' => json_encode(['PHP']),
+        'salary_min' => 90000,
+        'salary_max' => 110000,
+        'salary_currency' => 'USD',
+        'salary_period' => 'year',
+    ])]) ?? [];
+    $yearlyMatch = MatchingEngine::compute($yearly, $bundle['profile'], $bundle['skills'], $bundle['languages'], $bundle['experiences'], $bundle['education'], ['status' => 'eligible', 'reasons' => []]);
+    foreach ($yearlyMatch['breakdown'] as $row) {
+        if (($row['key'] ?? '') === 'salary') { $salaryRow = $row; break; }
+    }
+    assertSame(4.0, (float) $salaryRow['earned'], 'explicit yearly period should still compare as annual');
+});
+
 // ---------------------------------------------------------------- ingestion
 
 test('fingerprints deduplicate case and punctuation variants', function (): void {
@@ -1105,3 +1178,4 @@ if ($failures !== []) {
 echo str_repeat('─', 64) . "\n";
 
 exit($results['fail'] === 0 ? 0 : 1);
+

@@ -240,18 +240,21 @@ final class MatchingEngine
             $salaryEarned = 2.5;
             $salaryDetail = ['key' => 'match.detail_salary_currency', 'params' => ['currency' => $jobCurrency]];
         } else {
-            $top = $salaryMax ?? $salaryMin;
+            $rawTop = $salaryMax ?? $salaryMin;
+            // Normalize hourly/monthly/etc. postings to an annual figure so
+            // they compare fairly against the candidate's annual expectation.
+            $top = self::annualize((float) $rawTop, (string) ($job['salary_period'] ?? ''));
             if ($expected <= $top) {
                 $salaryEarned = 4.0;
-                $salaryDetail = ['key' => 'match.detail_salary', 'params' => ['max' => self::money($top, $jobCurrency)]];
+                $salaryDetail = ['key' => 'match.detail_salary', 'params' => ['max' => self::money($rawTop, $jobCurrency)]];
                 $strengths[] = ['key' => 'match.strength_salary'];
             } elseif ($expected <= $top * 1.15) {
                 $salaryEarned = 2.5;
-                $salaryDetail = ['key' => 'match.detail_salary_close', 'params' => ['max' => self::money($top, $jobCurrency)]];
+                $salaryDetail = ['key' => 'match.detail_salary_close', 'params' => ['max' => self::money($rawTop, $jobCurrency)]];
             } else {
                 $salaryEarned = 0.5;
-                $salaryDetail = ['key' => 'match.detail_salary_low', 'params' => ['max' => self::money($top, $jobCurrency)]];
-                $disqualifiers[] = ['key' => 'match.dq_salary', 'params' => ['max' => self::money($top, $jobCurrency)]];
+                $salaryDetail = ['key' => 'match.detail_salary_low', 'params' => ['max' => self::money($rawTop, $jobCurrency)]];
+                $disqualifiers[] = ['key' => 'match.dq_salary', 'params' => ['max' => self::money($rawTop, $jobCurrency)]];
             }
         }
         $breakdown[] = self::item('salary', $salaryEarned, $salaryDetail);
@@ -499,6 +502,24 @@ final class MatchingEngine
     private static function fmtYears(float $years): string
     {
         return rtrim(rtrim(number_format($years, 1, '.', ''), '0'), '.');
+    }
+
+    /**
+     * Convert a job salary amount to an annual equivalent. Unknown or missing
+     * periods are treated as annual so older records keep working unchanged.
+     */
+    private static function annualize(float $amount, string $period): float
+    {
+        $normalized = strtolower(str_replace([' ', '_'], '-', trim($period)));
+        $factor = match (true) {
+            str_contains($normalized, 'hour') => 2080.0,
+            str_contains($normalized, 'biweek'), str_contains($normalized, 'fortnight') => 26.0,
+            str_contains($normalized, 'day') => 260.0,
+            str_contains($normalized, 'week') => 52.0,
+            str_contains($normalized, 'month') => 12.0,
+            default => 1.0,
+        };
+        return $amount * $factor;
     }
 
     private static function money(float $amount, string $currency): string
