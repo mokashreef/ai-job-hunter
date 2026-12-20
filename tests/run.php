@@ -36,6 +36,7 @@ use App\Services\MatchingEngine;
 use App\Services\ResumeDocumentService;
 use App\Services\ResumeParser;
 use App\Services\SourceRegistry;
+use App\Support\Countries;
 use App\Support\Skills;
 
 final class FakeAiProvider implements ProviderInterface
@@ -386,6 +387,60 @@ test('eligibility: US-only restriction is ineligible for a Palestine-based candi
     ], 'PS', ['PS']);
     assertSame('ineligible', $result['status']);
     assertTrue(in_array('US', $result['allowed'], true), 'US should be the allowed country');
+});
+
+test('eligibility: structured ISO country restriction is enforced', function (): void {
+    $result = EligibilityAnalyzer::analyze([
+        'description' => 'Remote backend role.',
+        'is_remote' => 'remote',
+        'eligibility_json' => json_encode(['restriction_names' => ['US']]),
+    ], 'PS', ['PS']);
+    assertSame('ineligible', $result['status']);
+    assertSame('employer_restrictions', $result['source']);
+    assertSame('high', $result['confidence']);
+    assertTrue(in_array('US', $result['allowed'], true), 'US should be in allowed');
+});
+
+test('eligibility: structured "USA Only" restriction is resolved', function (): void {
+    $result = EligibilityAnalyzer::analyze([
+        'description' => 'Remote backend role.',
+        'is_remote' => 'remote',
+        'eligibility_json' => json_encode(['restriction_names' => ['USA Only']]),
+    ], 'PS', ['PS']);
+    assertSame('ineligible', $result['status']);
+    assertSame('employer_restrictions', $result['source']);
+    assertTrue(in_array('US', $result['allowed'], true), 'USA Only should resolve to US');
+});
+
+test('eligibility: structured "US Only" accepts a US candidate', function (): void {
+    $result = EligibilityAnalyzer::analyze([
+        'description' => 'Remote backend role.',
+        'is_remote' => 'remote',
+        'eligibility_json' => json_encode(['restriction_names' => ['US Only']]),
+    ], 'US', ['US']);
+    assertSame('eligible', $result['status']);
+    assertSame('high', $result['confidence']);
+    assertTrue(in_array('US', $result['allowed'], true));
+});
+
+test('eligibility: structured "EU Only" restriction resolves the EU scope', function (): void {
+    $result = EligibilityAnalyzer::analyze([
+        'description' => 'Remote backend role.',
+        'is_remote' => 'remote',
+        'eligibility_json' => json_encode(['restriction_names' => ['EU Only']]),
+    ], 'PS', ['PS']);
+    assertSame('ineligible', $result['status']);
+    assertTrue(in_array('EU', $result['scopes'], true));
+    assertTrue(in_array('DE', $result['allowed'], true));
+});
+
+test('countries: codeFromName accepts ISO codes, names and aliases', function (): void {
+    assertSame('US', Countries::codeFromName('US'));
+    assertSame('US', Countries::codeFromName('us'));
+    assertSame('DE', Countries::codeFromName('DE'));
+    assertSame('DE', Countries::codeFromName('Germany'));
+    assertSame('SA', Countries::codeFromName('KSA'));
+    assertSame(null, Countries::codeFromName('Atlantis'));
 });
 
 test('eligibility: MENA restriction accepts the candidate country', function (): void {
