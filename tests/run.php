@@ -469,6 +469,36 @@ test('eligibility: MENA restriction accepts the candidate country', function ():
     assertTrue(in_array('MENA', $result['scopes'], true));
 });
 
+test('eligibility: resolves full country names for candidate and job locations', function (): void {
+    $local = EligibilityAnalyzer::analyze([
+        'title' => 'Onsite Engineer',
+        'is_remote' => 'onsite',
+        'country' => 'PS',
+    ], 'Palestine');
+    assertSame('eligible', $local['status']);
+
+    $localByName = EligibilityAnalyzer::analyze([
+        'title' => 'Onsite Engineer',
+        'is_remote' => 'onsite',
+        'country' => 'Palestine',
+    ], 'PS');
+    assertSame('eligible', $localByName['status']);
+
+    $panamaOnly = EligibilityAnalyzer::analyze([
+        'title' => 'Remote Engineer',
+        'is_remote' => 'remote',
+        'eligibility_json' => json_encode(['restriction_names' => ['Panama']]),
+    ], 'Palestine');
+    assertSame('ineligible', $panamaOnly['status']);
+
+    $usWorkName = EligibilityAnalyzer::analyze([
+        'title' => 'Remote Engineer',
+        'is_remote' => 'remote',
+        'eligibility_json' => json_encode(['restriction_names' => ['US Only']]),
+    ], 'PS', ['United States']);
+    assertSame('eligible', $usWorkName['status']);
+});
+
 test('eligibility: no restriction data on a remote role stays unknown', function (): void {
     $result = EligibilityAnalyzer::analyze([
         'description' => 'A remote backend role.',

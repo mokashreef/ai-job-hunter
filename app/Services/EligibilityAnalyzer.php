@@ -22,11 +22,11 @@ final class EligibilityAnalyzer
      * } */
     public static function analyze(array $job, ?string $userCountry, array $userWorkCountries = []): array
     {
-        $userCountry = $userCountry ? strtoupper(substr($userCountry, 0, 2)) : null;
+        $userCountry = self::normalizeCountry($userCountry);
         $workCountries = [];
         foreach ($userWorkCountries as $c) {
-            $code = strtoupper(substr((string) $c, 0, 2));
-            if ($code !== '' && $code !== $userCountry) {
+            $code = self::normalizeCountry((string) $c);
+            if ($code !== null && $code !== $userCountry) {
                 $workCountries[] = $code;
             }
         }
@@ -214,7 +214,7 @@ final class EligibilityAnalyzer
 
         // No explicit eligibility language: use the work location as a signal.
         $remote = (string) ($job['is_remote'] ?? 'unknown');
-        $jobCountry = strtoupper(substr((string) ($job['country'] ?? ''), 0, 2));
+        $jobCountry = self::normalizeCountry((string) ($job['country'] ?? '')) ?? '';
         if ($remote === 'remote') {
             $reasons[] = ['key' => 'eligibility.reason_remote_unknown'];
             return self::result('unknown', 'low', false, $allowed, $excluded, $scopes, $visa, $source, $reasons);
@@ -233,6 +233,19 @@ final class EligibilityAnalyzer
         return self::result('unknown', 'low', false, $allowed, $excluded, $scopes, $visa, $source, [
             ['key' => 'eligibility.reason_unknown'],
         ]);
+    }
+
+    private static function normalizeCountry(?string $value): ?string
+    {
+        $raw = trim((string) $value);
+        if ($raw === '') {
+            return null;
+        }
+        $code = Countries::codeFromName($raw);
+        if ($code === null && preg_match('/^[A-Za-z]{2}$/', $raw)) {
+            $code = strtoupper($raw);
+        }
+        return $code;
     }
 
     private static function result(
