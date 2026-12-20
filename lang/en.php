@@ -640,6 +640,7 @@ return [
     'profile.years_experience' => 'Years of experience',
     'profile.expected_salary' => 'Expected salary',
     'profile.salary_currency' => 'Currency',
+    'profile.expected_salary_hint' => 'Gross annual amount in the currency above. Hourly, monthly and weekly job salaries are converted before matching.',
     'profile.remote_preference' => 'Preferred work mode',
     'profile.work_types' => 'Job types you want',
     'profile.contract_types' => 'Contract types you accept',

@@ -617,6 +617,7 @@ return [
     'profile.years_experience' => 'سنوات الخبرة',
     'profile.expected_salary' => 'الراتب المتوقع',
     'profile.salary_currency' => 'العملة',
+    'profile.expected_salary_hint' => 'المبلغ السنوي الإجمالي بالعملة أعلاه. تُحوَّل رواتب الوظائف بالساعة أو الشهر أو الأسبوع قبل المطابقة.',
     'profile.remote_preference' => 'نمط العمل المفضل',
     'profile.work_types' => 'أنواع الوظائف التي تريدها',
     'profile.contract_types' => 'أنواع العقود التي تقبلها',

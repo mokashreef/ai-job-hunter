@@ -110,6 +110,7 @@ $sections = [
                 <input id="expected_salary" name="expected_salary" type="number" min="0" step="100" value="<?= e($val('expected_salary')) ?>">
                 <input name="salary_currency" type="text" maxlength="3" class="input--currency" value="<?= e($val('salary_currency', 'USD')) ?>" aria-label="<?= e(__('profile.salary_currency')) ?>">
             </div>
+            <p class="field__hint"><?= e(__('profile.expected_salary_hint')) ?></p>
         </div>
         <div class="field">
             <label for="remote_preference"><?= e(__('profile.remote_preference')) ?></label>
