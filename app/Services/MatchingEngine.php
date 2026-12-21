@@ -5,6 +5,7 @@ namespace App\Services;
 
 use App\Support\Countries;
 use App\Support\JobTypes;
+use App\Support\Salary;
 use App\Support\Skills;
 use App\Support\Text;
 
@@ -510,16 +511,7 @@ final class MatchingEngine
      */
     private static function annualize(float $amount, string $period): float
     {
-        $normalized = strtolower(str_replace([' ', '_'], '-', trim($period)));
-        $factor = match (true) {
-            str_contains($normalized, 'hour') => 2080.0,
-            str_contains($normalized, 'biweek'), str_contains($normalized, 'fortnight') => 26.0,
-            str_contains($normalized, 'day') => 260.0,
-            str_contains($normalized, 'week') => 52.0,
-            str_contains($normalized, 'month') => 12.0,
-            default => 1.0,
-        };
-        return $amount * $factor;
+        return Salary::annualize($amount, $period);
     }
 
     private static function money(float $amount, string $currency): string

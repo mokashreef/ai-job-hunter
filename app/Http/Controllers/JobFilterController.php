@@ -6,7 +6,7 @@ namespace App\Http\Controllers;
 use App\Core\Database;
 use App\Core\Request;
 use App\Core\Validator;
-use App\Support\JobTypes;
+use App\Support\JobSearchFilters;
 
 final class JobFilterController extends Controller
 {
@@ -40,36 +40,7 @@ final class JobFilterController extends Controller
             $name = __('jobs.my_search') . ' ' . date('Y-m-d H:i');
         }
 
-        $params = [];
-        $q = Validator::sanitizeString((string) $request->input('q', ''), 120);
-        if ($q !== '') {
-            $params['q'] = $q;
-        }
-
-        $remote = (string) $request->input('remote', '');
-        if (in_array($remote, ['remote', 'hybrid', 'onsite'], true)) {
-            $params['remote'] = $remote;
-        }
-
-        $type = (string) $request->input('type', '');
-        if ($type !== '' && array_key_exists($type, JobTypes::options())) {
-            $params['type'] = $type;
-        }
-
-        $level = (string) $request->input('level', '');
-        if ($level !== '' && array_key_exists($level, JobTypes::levels())) {
-            $params['level'] = $level;
-        }
-
-        $country = strtoupper(trim((string) $request->input('country', '')));
-        if (preg_match('/^[A-Z]{2}$/', $country) === 1) {
-            $params['country'] = $country;
-        }
-
-        $source = Validator::sanitizeString((string) $request->input('source', ''), 60);
-        if ($source !== '' && preg_match('/^[a-z0-9][a-z0-9_-]{0,59}$/i', $source) === 1) {
-            $params['source'] = $source;
-        }
+        $params = JobSearchFilters::saveable($request->all());
 
         if ($params === []) {
             $this->fail(__('jobs.no_filters_to_save'), '/jobs');
