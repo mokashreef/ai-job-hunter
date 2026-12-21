@@ -8,6 +8,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\InstallController;
 use App\Http\Controllers\JobController;
+use App\Http\Controllers\JobFilterController;
 use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PageController;
@@ -133,6 +134,11 @@ $router->group(['middleware' => ['installed', 'auth']], static function (Router 
     $router->get('/matches', [JobController::class, 'matches']);
     $router->post('/jobs/{id}/save', [ApplicationController::class, 'store']);
     $router->post('/jobs/{id}/hide', [JobController::class, 'hide']);
+
+    // Saved searches
+    $router->get('/saved-searches', [JobFilterController::class, 'index']);
+    $router->post('/saved-searches', [JobFilterController::class, 'store']);
+    $router->post('/saved-searches/{id}/delete', [JobFilterController::class, 'delete']);
 
     // Applications
     $router->get('/applications', [ApplicationController::class, 'index']);

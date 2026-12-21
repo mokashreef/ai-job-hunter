@@ -17,7 +17,10 @@ $q = static fn (string $key): string => e((string) ($filters[$key] ?? ''));
         <p class="page-head__lead"><?= e(__('jobs.meta_description')) ?></p>
     </div>
     <?php if ($user !== null): ?>
-        <a class="btn btn--primary btn--sm" href="<?= e(url('matches')) ?>"><?= e(__('nav.matches')) ?></a>
+        <div class="page-head__actions">
+            <a class="btn btn--outline btn--sm" href="<?= e(url('saved-searches')) ?>"><?= e(__('jobs.saved_searches')) ?></a>
+            <a class="btn btn--primary btn--sm" href="<?= e(url('matches')) ?>"><?= e(__('nav.matches')) ?></a>
+        </div>
     <?php endif; ?>
 </div>
 
@@ -91,6 +94,31 @@ $q = static fn (string $key): string => e((string) ($filters[$key] ?? ''));
         </div>
     </details>
 </form>
+
+<?php
+$savedFilterKeys = ['q', 'remote', 'type', 'level', 'country', 'source'];
+$hasActiveFilters = false;
+foreach ($savedFilterKeys as $savedFilterKey) {
+    if ((string) ($filters[$savedFilterKey] ?? '') !== '') {
+        $hasActiveFilters = true;
+        break;
+    }
+}
+?>
+<?php if ($user !== null && $hasActiveFilters): ?>
+    <div class="save-search-bar">
+        <form method="post" action="<?= e(url('saved-searches')) ?>" class="form--inline">
+            <?= csrf_field() ?>
+            <?php foreach ($savedFilterKeys as $savedFilterKey): ?>
+                <?php if ((string) ($filters[$savedFilterKey] ?? '') !== ''): ?>
+                    <input type="hidden" name="<?= e($savedFilterKey) ?>" value="<?= e((string) $filters[$savedFilterKey]) ?>">
+                <?php endif; ?>
+            <?php endforeach; ?>
+            <input type="text" name="name" placeholder="<?= e(__('jobs.search_name_placeholder')) ?>" maxlength="120" class="input--sm">
+            <button type="submit" class="btn btn--primary btn--sm"><?= e(__('jobs.save_search')) ?></button>
+        </form>
+    </div>
+<?php endif; ?>
 
 <div class="results-head">
     <p class="muted"><?= e(__('jobs.results', ['count' => number_format((int) ($pagination['total'] ?? 0))])) ?></p>

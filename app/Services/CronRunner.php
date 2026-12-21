@@ -16,7 +16,7 @@ use App\Core\RateLimiter;
  */
 final class CronRunner
 {
-    private const TASKS = ['maintenance', 'sources', 'verify', 'matches', 'emails', 'queue', 'autoapply', 'digest', 'reminders'];
+    private const TASKS = ['maintenance', 'sources', 'verify', 'matches', 'emails', 'queue', 'autoapply', 'digest', 'reminders', 'alerts'];
 
     /** @return string[] */
     public static function tasks(): array
@@ -102,6 +102,7 @@ final class CronRunner
             'autoapply' => self::autoapply(),
             'digest' => self::digest(),
             'reminders' => self::reminders(),
+            'alerts' => self::alerts(),
             default => throw new \RuntimeException('Unknown task'),
         };
     }
@@ -300,6 +301,13 @@ final class CronRunner
         }
         Lang::load($previous, false);
         return [$created, sprintf('notified=%d due=%d', $created, count($rows))];
+    }
+
+    /** @return array{0:int,1:string} */
+    private static function alerts(): array
+    {
+        $result = JobAlertService::run();
+        return [$result['notified'], sprintf('notified=%d matches=%d', $result['notified'], $result['matches'])];
     }
 
     /** @return array{0:int,1:string} */
