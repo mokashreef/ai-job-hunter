@@ -1168,6 +1168,141 @@ test('cron reminders notify once for due application follow-ups', function () us
     assertSame(1, $count2, 'follow-up notification not duplicated within window');
 });
 
+// ----------------------------------------------------------- saved searches
+
+test('cron alerts notify matching saved searches once and link to new jobs', function () use ($makeJob, $userId): void {
+    Database::execute('DELETE FROM job_filters');
+    Database::execute("DELETE FROM system_settings WHERE setting_key = 'last_job_alert_id'");
+    Database::execute("DELETE FROM notifications WHERE user_id = ? AND type = 'job_alert'", [$userId]);
+
+    $source = Database::first('SELECT id, slug FROM job_sources ORDER BY id ASC LIMIT 1');
+    assertTrue($source !== null, 'seeded source exists');
+
+    $oldJob = $makeJob([
+        'title' => 'Legacy PHP Engineer',
+        'company' => 'Old Co',
+        'description' => 'A PHP role listed before the saved search existed.',
+        'source_id' => (int) $source['id'],
+        'original_url' => 'https://example.test/jobs/legacy-alert',
+        'fingerprint' => hash('sha256', 'job-legacy-alert'),
+        'created_at' => gmdate('Y-m-d H:i:s', time() - 3600),
+        'collected_at' => gmdate('Y-m-d H:i:s', time() - 3600),
+        'updated_at' => now(),
+    ]);
+
+    $filtersJson = json_encode([
+        'q' => 'php',
+        'remote' => 'remote',
+        'type' => 'full_time',
+        'level' => 'mid',
+        'country' => 'PS',
+        'source' => (string) $source['slug'],
+    ], JSON_UNESCAPED_UNICODE);
+    Database::insert('job_filters', [
+        'user_id' => $userId,
+        'name' => 'Remote PHP Mid',
+        'filters_json' => $filtersJson,
+        'is_default' => 0,
+        'created_at' => gmdate('Y-m-d H:i:s', time() - 60),
+    ]);
+
+    $matchingJob = $makeJob([
+        'title' => 'PHP Backend Engineer',
+        'company' => 'Gaza Remote Co',
+        'description' => 'Build PHP APIs remotely from Palestine.',
+        'country' => 'PS',
+        'is_remote' => 'remote',
+        'employment_type' => 'full_time',
+        'experience_level' => 'mid',
+        'source_id' => (int) $source['id'],
+        'original_url' => 'https://example.test/jobs/alert-match',
+        'fingerprint' => hash('sha256', 'job-alert-match'),
+        'created_at' => now(),
+        'collected_at' => now(),
+        'updated_at' => now(),
+    ]);
+    $makeJob([
+        'title' => 'PHP Onsite Intern',
+        'company' => 'Gaza Office Co',
+        'description' => 'A PHP role that does not match the saved filters.',
+        'country' => 'PS',
+        'is_remote' => 'onsite',
+        'employment_type' => 'full_time',
+        'experience_level' => 'internship',
+        'source_id' => (int) $source['id'],
+        'original_url' => 'https://example.test/jobs/alert-nomatch',
+        'fingerprint' => hash('sha256', 'job-alert-nomatch'),
+        'created_at' => now(),
+        'collected_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $first = \App\Services\CronRunner::run('alerts');
+    assertTrue(($first['alerts']['ok'] ?? false) === true, 'alerts task ok');
+    $rows = Database::select(
+        "SELECT * FROM notifications WHERE user_id = ? AND type = 'job_alert' ORDER BY id ASC",
+        [$userId]
+    );
+    assertSame(1, count($rows), 'one alert notification created');
+    assertSame('/jobs/' . $matchingJob, (string) $rows[0]['link'], 'single match links to the job');
+    assertContains('Remote PHP Mid', (string) $rows[0]['title']);
+
+    $rerun = \App\Services\CronRunner::run('alerts');
+    assertTrue(($rerun['alerts']['ok'] ?? false) === true, 'alerts task ok on rerun');
+    $countRerun = (int) Database::value(
+        "SELECT COUNT(*) FROM notifications WHERE user_id = ? AND type = 'job_alert'",
+        [$userId],
+        0
+    );
+    assertSame(1, $countRerun, 'alerts are not duplicated on rerun');
+
+    $makeJob([
+        'title' => 'PHP API Engineer',
+        'company' => 'Gaza Remote Co',
+        'description' => 'PHP role, remote.',
+        'country' => 'PS',
+        'is_remote' => 'remote',
+        'employment_type' => 'full_time',
+        'experience_level' => 'mid',
+        'source_id' => (int) $source['id'],
+        'original_url' => 'https://example.test/jobs/alert-match-two',
+        'fingerprint' => hash('sha256', 'job-alert-match-two'),
+        'created_at' => now(),
+        'collected_at' => now(),
+        'updated_at' => now(),
+    ]);
+    $makeJob([
+        'title' => 'PHP Platform Engineer',
+        'company' => 'Gaza Remote Co',
+        'description' => 'PHP role, remote.',
+        'country' => 'PS',
+        'is_remote' => 'remote',
+        'employment_type' => 'full_time',
+        'experience_level' => 'mid',
+        'source_id' => (int) $source['id'],
+        'original_url' => 'https://example.test/jobs/alert-match-three',
+        'fingerprint' => hash('sha256', 'job-alert-match-three'),
+        'created_at' => now(),
+        'collected_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $second = \App\Services\CronRunner::run('alerts');
+    assertTrue(($second['alerts']['ok'] ?? false) === true, 'alerts task ok for new jobs');
+    $latest = Database::first(
+        "SELECT * FROM notifications WHERE user_id = ? AND type = 'job_alert' ORDER BY id DESC LIMIT 1",
+        [$userId]
+    );
+    assertTrue($latest !== null, 'second alert notification created');
+    $link = (string) $latest['link'];
+    assertTrue(str_starts_with($link, '/jobs?'), 'multiple matches link to filtered job board');
+    assertContains('2', (string) $latest['body']);
+    parse_str((string) parse_url($link, PHP_URL_QUERY), $query);
+    assertSame('php', $query['q'] ?? null);
+    assertSame((string) $source['slug'], $query['source'] ?? null);
+    assertNotContains('/jobs/' . $oldJob, (string) json_encode($rows));
+});
+
 // ----------------------------------------------------------------- branding
 
 test('branding and bilingual language files are present and in parity', function (): void {
@@ -1176,6 +1311,9 @@ test('branding and bilingual language files are present and in parity', function
     assertSame(count($en), count($ar), 'language key parity');
     foreach (['brand.tagline', 'brand.part_of', 'footer.ecosystem', 'pages.about_ecosystem_body'] as $key) {
         assertTrue(isset($en[$key]) && isset($ar[$key]), 'missing brand key ' . $key);
+    }
+    foreach (['jobs.saved_searches', 'jobs.alert_title', 'notifications.type_job_alert', 'nav.saved_searches'] as $key) {
+        assertTrue(isset($en[$key]) && isset($ar[$key]), 'missing saved search key ' . $key);
     }
     assertContains('Code Elta6ur', (string) $en['brand.part_of']);
     assertContains('Mohammad Abu Khashreef', (string) $en['pages.about_ecosystem_body']);

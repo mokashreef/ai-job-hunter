@@ -16,6 +16,7 @@ return [
 
     // -------------------------------------------------------------------- nav
     'nav.jobs' => 'Jobs',
+    'nav.saved_searches' => 'Saved searches',
     'nav.matches' => 'Matches',
     'nav.applications' => 'Applications',
     'nav.resumes' => 'Resumes',
@@ -1025,6 +1026,7 @@ return [
     'notifications.type_system' => 'System',
     'notifications.type_reminder' => 'Reminder',
     'notifications.type_digest' => 'Digest',
+    'notifications.type_job_alert' => 'Job alert',
 
     // ------------------------------------------------------------------- install
     'install.title' => 'Install AI Job Hunter',
@@ -1175,6 +1177,21 @@ return [
     'jobs.sort' => 'Sort by',
     'jobs.company_size' => 'Company size',
     'jobs.salary_period' => 'per :period',
+    'jobs.saved_searches' => 'Saved searches',
+    'jobs.saved_searches_lead' => 'Your saved search filters. New matching jobs trigger an alert in the notifications feed and by email when configured.',
+    'jobs.search_name' => 'Search name',
+    'jobs.search_name_placeholder' => 'Name this search (optional)',
+    'jobs.save_search' => 'Save this search',
+    'jobs.no_filters_to_save' => 'Choose at least one filter before saving a search.',
+    'jobs.search_saved' => 'Search saved. You will be alerted when new jobs match it.',
+    'jobs.search_deleted' => 'Saved search deleted.',
+    'jobs.my_search' => 'My search',
+    'jobs.no_saved_searches' => 'No saved searches yet',
+    'jobs.no_saved_searches_hint' => 'Apply filters on the jobs page, then save the search to get alerted about new matching roles.',
+    'jobs.alert_title' => 'New jobs for ":name"',
+    'jobs.alert_body' => ':count new job(s) match your saved search.',
+    'jobs.delete_search_confirm' => 'Delete this saved search?',
+    'jobs.too_many_searches' => 'You have reached the maximum number of saved searches. Delete one before adding another.',
     'applications.follow_up_none' => 'No follow-up set',
     'applications.days_left' => ':count days left',
     'applications.question' => 'Question',

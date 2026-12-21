@@ -14,6 +14,7 @@ $verified = !empty($user['email_verified_at']);
 $nav = [
     ['href' => '/dashboard', 'label' => __('nav.dashboard'), 'icon' => '◫', 'active' => '/dashboard'],
     ['href' => '/jobs', 'label' => __('nav.jobs'), 'icon' => '▤', 'active' => '/jobs'],
+    ['href' => '/saved-searches', 'label' => __('nav.saved_searches'), 'icon' => '☆', 'active' => '/saved-searches'],
     ['href' => '/matches', 'label' => __('nav.matches'), 'icon' => '◎', 'active' => '/matches'],
     ['href' => '/applications', 'label' => __('nav.applications'), 'icon' => '✓', 'active' => '/applications'],
     ['href' => '/resumes', 'label' => __('nav.resumes'), 'icon' => '▣', 'active' => '/resumes'],
