@@ -44,6 +44,7 @@ $router->group(['middleware' => ['installed']], static function (Router $router)
     $router->get('/privacy', [PageController::class, 'privacy']);
     $router->get('/terms', [PageController::class, 'terms']);
     $router->get('/jobs', [JobController::class, 'index']);
+    $router->get('/jobs.rss', [JobController::class, 'feed']);
     $router->get('/jobs/{id}', [JobController::class, 'show']);
     $router->get('/sitemap.xml', static function (): void {
         $base = rtrim((string) config('app.url', 'https://aijob.code-elta6ur.net'), '/');

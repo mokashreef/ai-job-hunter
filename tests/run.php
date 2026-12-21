@@ -37,6 +37,8 @@ use App\Services\ResumeDocumentService;
 use App\Services\ResumeParser;
 use App\Services\SourceRegistry;
 use App\Support\Countries;
+use App\Support\JobFeed;
+use App\Support\JobPostingSchema;
 use App\Support\JobSearchFilters;
 use App\Support\JobTypes;
 use App\Support\Salary;
@@ -1672,6 +1674,130 @@ test('schema upgrade creates missing indexes and late sources and maintenance re
     assertSame(1, $exists, 'maintenance upgrade recreated the missing index');
 });
 
+// ------------------------------------------------------------------- seo/feed
+
+test('JobPosting schema exposes structured data for search engines', function (): void {
+    $schema = JobPostingSchema::forJob([
+        'id' => 42,
+        'external_id' => 'ext-42',
+        'title' => 'Senior PHP Engineer',
+        'company' => 'Acme & Sons',
+        'company_logo' => 'https://acme.test/logo.png',
+        'description' => '<p>Build <strong>PHP</strong> services &amp; APIs.</p><script>alert(1)</script>',
+        'location' => 'Berlin',
+        'country' => 'DE',
+        'is_remote' => 'remote',
+        'employment_type' => 'full_time',
+        'category' => 'Engineering',
+        'salary_min' => 60000,
+        'salary_max' => 80000,
+        'salary_currency' => 'eur',
+        'salary_period' => 'yearly',
+        'published_at' => '2026-12-01 10:00:00',
+        'expires_at' => '2027-01-01 00:00:00',
+        'source_name' => 'Jobicy',
+    ], 'https://aijob.code-elta6ur.net/jobs/42');
+
+    assertSame('JobPosting', $schema['@type']);
+    assertSame('Senior PHP Engineer', $schema['title']);
+    assertContains('Build PHP services & APIs.', $schema['description']);
+    assertFalse(str_contains($schema['description'], 'alert'), 'script content stripped');
+    assertSame('2026-12-01T10:00:00Z', $schema['datePosted']);
+    assertSame('2027-01-01T00:00:00Z', $schema['validThrough']);
+    assertSame('FULL_TIME', $schema['employmentType']);
+    assertSame('TELECOMMUTE', $schema['jobLocationType']);
+    assertSame('DE', $schema['jobLocation']['address']['addressCountry']);
+    assertSame('Berlin', $schema['jobLocation']['address']['addressLocality']);
+    assertSame('EUR', $schema['baseSalary']['currency']);
+    assertSame(60000.0, $schema['baseSalary']['value']['minValue']);
+    assertSame(80000.0, $schema['baseSalary']['value']['maxValue']);
+    assertSame('YEAR', $schema['baseSalary']['value']['unitText']);
+    assertSame('https://acme.test/logo.png', $schema['hiringOrganization']['logo']);
+    assertSame('PropertyValue', $schema['identifier']['@type']);
+    assertSame('ext-42', $schema['identifier']['value']);
+    assertSame('https://aijob.code-elta6ur.net/jobs/42', $schema['url']);
+
+    assertSame('INTERN', JobPostingSchema::employmentType('Internship'));
+    assertSame('PART_TIME', JobPostingSchema::employmentType('part_time'));
+    assertSame('CONTRACTOR', JobPostingSchema::employmentType('Freelance'));
+    assertSame(null, JobPostingSchema::employmentType(''));
+
+    $hourly = JobPostingSchema::forJob([
+        'title' => 'Contract Role',
+        'company' => 'Co',
+        'employment_type' => 'contract',
+        'salary_min' => 25,
+        'salary_max' => 25,
+        'salary_currency' => 'usd',
+        'salary_period' => 'hourly',
+    ], 'https://example.test/jobs/1');
+    assertSame('CONTRACTOR', $hourly['employmentType']);
+    assertSame('HOUR', $hourly['baseSalary']['value']['unitText']);
+    assertSame(25.0, $hourly['baseSalary']['value']['value']);
+    assertFalse(isset($hourly['baseSalary']['value']['minValue']));
+
+    $minimal = JobPostingSchema::forJob(['title' => 'Role', 'company' => 'Co'], 'https://example.test/jobs/2');
+    assertSame('JobPosting', $minimal['@type']);
+    assertFalse(isset($minimal['baseSalary']));
+    assertFalse(isset($minimal['jobLocation']));
+});
+
+test('public jobs RSS feed is valid XML with escaped titles and descriptions', function (): void {
+    $jobs = [
+        [
+            'id' => 7,
+            'title' => 'PHP & Laravel <Developer>',
+            'company' => 'Acme "Ops"',
+            'description' => '<p>Build things &amp; ship fast.</p>',
+            'category' => 'Engineering',
+            'tags' => json_encode(['PHP', 'Remote']),
+            'published_at' => '2026-12-01 10:00:00',
+            'collected_at' => '2026-12-01 10:05:00',
+            'source_name' => 'Jobicy',
+        ],
+        [
+            'id' => 8,
+            'title' => 'Designer',
+            'company' => 'Studio',
+            'description' => '',
+            'published_at' => '2026-12-02 09:30:00',
+        ],
+    ];
+    $xml = JobFeed::rss($jobs, 'https://aijob.code-elta6ur.net/', 'Latest jobs', 'New & fresh jobs', 'en');
+    $previous = libxml_use_internal_errors(true);
+    $doc = simplexml_load_string($xml, SimpleXMLElement::class, LIBXML_NONET);
+    libxml_clear_errors();
+    libxml_use_internal_errors($previous);
+
+    assertTrue($doc !== false, 'feed XML parses');
+    assertSame('rss', $doc->getName());
+    $channel = $doc->channel;
+    assertSame('Latest jobs', (string) $channel->title);
+    assertSame('https://aijob.code-elta6ur.net/jobs', (string) $channel->link);
+    assertSame('New & fresh jobs', (string) $channel->description);
+    assertSame(2, count($channel->item));
+    assertContains('<atom:link href="https://aijob.code-elta6ur.net/jobs.rss" rel="self" type="application/rss+xml" />', $xml);
+
+    $first = $channel->item[0];
+    assertSame('PHP & Laravel <Developer> — Acme "Ops"', (string) $first->title);
+    assertSame('https://aijob.code-elta6ur.net/jobs/7', (string) $first->link);
+    assertSame('https://aijob.code-elta6ur.net/jobs/7', (string) $first->guid);
+    assertSame('Tue, 01 Dec 2026 10:00:00 GMT', (string) $first->pubDate);
+    assertContains('Build things & ship fast.', (string) $first->description);
+    assertFalse(str_contains((string) $first->description, '<p>'), 'html stripped from description');
+    assertSame('Engineering', (string) $first->category[0]);
+
+    $second = $channel->item[1];
+    assertSame('Designer — Studio', (string) $second->title);
+    assertSame('Studio', (string) $second->description);
+    assertSame('Wed, 02 Dec 2026 09:30:00 GMT', (string) $second->pubDate);
+
+    $empty = JobFeed::rss([], 'https://aijob.code-elta6ur.net', 'Empty', 'No jobs');
+    $emptyDoc = simplexml_load_string($empty, SimpleXMLElement::class, LIBXML_NONET);
+    assertTrue($emptyDoc !== false, 'empty feed is still valid XML');
+    assertSame(0, count($emptyDoc->channel->item));
+});
+
 // ----------------------------------------------------------------- branding
 
 test('branding and bilingual language files are present and in parity', function (): void {
@@ -1681,7 +1807,7 @@ test('branding and bilingual language files are present and in parity', function
     foreach (['brand.tagline', 'brand.part_of', 'footer.ecosystem', 'pages.about_ecosystem_body'] as $key) {
         assertTrue(isset($en[$key]) && isset($ar[$key]), 'missing brand key ' . $key);
     }
-    foreach (['jobs.saved_searches', 'jobs.alert_title', 'notifications.type_job_alert', 'nav.saved_searches', 'jobs.salary_min', 'jobs.since_7', 'jobs.sort_match'] as $key) {
+    foreach (['jobs.saved_searches', 'jobs.alert_title', 'notifications.type_job_alert', 'nav.saved_searches', 'jobs.salary_min', 'jobs.since_7', 'jobs.sort_match', 'jobs.rss_title', 'jobs.rss_link'] as $key) {
         assertTrue(isset($en[$key]) && isset($ar[$key]), 'missing saved search key ' . $key);
     }
     assertContains('Code Elta6ur', (string) $en['brand.part_of']);
