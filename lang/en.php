@@ -664,6 +664,7 @@ return [
     'profile.import_bad_type' => 'Only PDF, DOCX and TXT resumes are supported.',
     'profile.import_scanned_pdf' => 'That PDF has no selectable text layer. Export a text-based PDF or upload DOCX/TXT.',
     'profile.import_unreadable' => 'We could not read text from that file.',
+    'profile.import_not_uploaded' => 'That file is not a valid upload.',
     'profile.import_upload_failed' => 'The upload could not be saved.',
     'profile.import_done' => 'Resume imported. :skills skills were added to your profile.',
     'profile.imported_resume' => 'Imported resume',

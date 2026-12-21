@@ -641,6 +641,7 @@ return [
     'profile.import_bad_type' => 'نقبل سير PDF وDOCX وTXT فقط.',
     'profile.import_scanned_pdf' => 'هذا PDF بلا طبقة نص قابلة للتحديد. صدّر PDF نصيًا أو ارفع DOCX/TXT.',
     'profile.import_unreadable' => 'تعذّر قراءة نص من الملف.',
+    'profile.import_not_uploaded' => 'هذا الملف ليس ملف رفع صالحًا.',
     'profile.import_upload_failed' => 'تعذّر حفظ الملف المرفوع.',
     'profile.import_done' => 'استُوردت السيرة. أُضيفت :skills مهارة إلى ملفك.',
     'profile.imported_resume' => 'سيرة مستوردة',
