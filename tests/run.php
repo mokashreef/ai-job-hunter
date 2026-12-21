@@ -293,7 +293,7 @@ echo "PHP " . PHP_VERSION . " · SQLite " . $pdo->query('SELECT sqlite_version()
 test('schema builds 34 tables and seeds sources/providers', function (): void {
     $tables = (int) Database::connection()->query("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")->fetchColumn();
     assertSame(34, $tables, 'table count');
-    assertSame(6, Database::count('job_sources'), 'job sources');
+    assertSame(8, Database::count('job_sources'), 'job sources');
     assertSame(7, Database::count('ai_providers'), 'ai providers');
     assertSame(0, Database::count('jobs'), 'jobs start empty');
 });
@@ -744,9 +744,9 @@ test('re-ingesting a renamed job rotates its fingerprint instead of hijacking an
     assertSame('Staff Platform Engineer', (string) Database::value('SELECT title FROM jobs WHERE external_id = ?', ['ingest-fp-1']));
 });
 
-test('all six source adapters implement the interface and validate jobs', function (): void {
+test('all eight source adapters implement the interface and validate jobs', function (): void {
     $adapters = SourceRegistry::available();
-    assertSame(6, count($adapters));
+    assertSame(8, count($adapters));
     foreach ($adapters as $adapterName) {
         $adapter = SourceRegistry::make($adapterName);
         assertTrue($adapter instanceof \App\Services\JobSources\JobSourceInterface);
@@ -754,6 +754,90 @@ test('all six source adapters implement the interface and validate jobs', functi
     }
     $lever = SourceRegistry::make('LeverAdapter', 'lever');
     assertTrue($lever instanceof \App\Services\JobSources\JobSourceInterface);
+    assertTrue(SourceRegistry::make('JobicyAdapter', 'jobicy') instanceof \App\Services\JobSources\JobSourceInterface);
+    assertTrue(SourceRegistry::make('RssAdapter', 'rss') instanceof \App\Services\JobSources\JobSourceInterface);
+});
+
+test('Jobicy adapter normalizes salary, location restrictions and employment type', function (): void {
+    $adapter = SourceRegistry::make('JobicyAdapter', 'jobicy');
+    $job = $adapter->normalizeJob([
+        'id' => 771,
+        'url' => 'https://jobicy.com/jobs/771-senior-php-engineer',
+        'jobTitle' => 'Senior PHP Engineer',
+        'companyName' => 'Jobicy Fixture Ltd',
+        'jobDescription' => '<p>Build PHP services. Send CV to jobs@jobicyfixture.test</p>',
+        'jobGeo' => 'USA Only',
+        'jobType' => ['full-time'],
+        'jobLevel' => 'Senior',
+        'jobIndustry' => ['Developer', 'PHP'],
+        'pubDate' => '2026-12-01 10:00:00',
+        'annualSalaryMin' => 90000,
+        'annualSalaryMax' => 120000,
+        'salaryCurrency' => 'usd',
+        'salaryPeriod' => 'yearly',
+    ]);
+    assertTrue($job !== null, 'valid Jobicy job normalized');
+    assertSame('Senior PHP Engineer', $job['title']);
+    assertSame('Jobicy Fixture Ltd', $job['company']);
+    assertSame('771', $job['external_id']);
+    assertSame('remote', $job['is_remote']);
+    assertSame('full_time', $job['employment_type']);
+    assertSame('senior', $job['experience_level']);
+    assertSame('US', $job['country']);
+    assertSame(90000.0, $job['salary_min']);
+    assertSame(120000.0, $job['salary_max']);
+    assertSame('USD', $job['salary_currency']);
+    assertSame('yearly', $job['salary_period']);
+    assertContains('restriction_names', (string) $job['eligibility_json']);
+    assertSame(null, $adapter->normalizeJob(['jobTitle' => 'No URL', 'companyName' => 'Co']));
+});
+
+test('RSS adapter parses RSS and Atom feeds safely and normalizes items', function (): void {
+    $rss = '<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/">'
+        . '<channel><title>Jobs</title>'
+        . '<item><title>Acme Corp: Backend Engineer</title><link>https://example.test/jobs/1</link>'
+        . '<guid>job-1</guid><pubDate>Mon, 01 Dec 2026 10:00:00 GMT</pubDate>'
+        . '<category>PHP</category><category>Backend</category><region>EU Only</region>'
+        . '<description><![CDATA[Short text]]></description>'
+        . '<content:encoded><![CDATA[<p>Full PHP role</p>]]></content:encoded></item>'
+        . '</channel></rss>';
+    $items = \App\Services\JobSources\RssAdapter::parseFeed($rss);
+    assertSame(1, count($items), 'one RSS item parsed');
+    assertSame('job-1', $items[0]['guid']);
+    assertSame('EU Only', $items[0]['region']);
+    assertSame(['PHP', 'Backend'], $items[0]['category']);
+    assertContains('Full PHP role', $items[0]['description']);
+
+    $adapter = SourceRegistry::make('RssAdapter', 'rss');
+    $job = $adapter->normalizeJob($items[0]);
+    assertTrue($job !== null, 'RSS item normalized');
+    assertSame('Backend Engineer', $job['title']);
+    assertSame('Acme Corp', $job['company']);
+    assertSame('remote', $job['is_remote']);
+    assertSame('EU Only', $job['location_scope']);
+    assertSame('PHP', $job['tags'][0]);
+
+    $atom = '<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Jobs</title>'
+        . '<entry><title>Atom Co: QA Engineer</title><id>atom-1</id>'
+        . '<link rel="alternate" href="https://example.test/jobs/atom-1"/>'
+        . '<updated>2026-12-01T10:00:00Z</updated><summary>QA role</summary></entry></feed>';
+    $atomItems = \App\Services\JobSources\RssAdapter::parseFeed($atom);
+    assertSame(1, count($atomItems), 'one Atom entry parsed');
+    assertSame('atom-1', $atomItems[0]['guid']);
+    assertSame('https://example.test/jobs/atom-1', $atomItems[0]['link']);
+    $atomJob = $adapter->normalizeJob($atomItems[0]);
+    assertTrue($atomJob !== null);
+    assertSame('QA Engineer', $atomJob['title']);
+    assertSame('Atom Co', $atomJob['company']);
+
+    assertSame([], \App\Services\JobSources\RssAdapter::parseFeed('<not-xml'), 'malformed feed yields no rows');
+    try {
+        $adapter->fetchJobs([]);
+        fail('Expected SourceException');
+    } catch (SourceException $e) {
+        assertContains('No valid RSS feed URL configured', $e->getMessage());
+    }
+    assertSame(null, $adapter->normalizeJob(['title' => 'Bad link', 'link' => 'not-a-url']));
 });
 
 test('salary ranges share the unit suffix written on either bound', function (): void {
@@ -1532,7 +1616,7 @@ test('job alerts respect salary and freshness filters', function () use ($makeJo
 
 // ------------------------------------------------------------- schema upgrades
 
-test('schema upgrade creates missing indexes and maintenance records version', function (): void {
+test('schema upgrade creates missing indexes and late sources and maintenance records version', function (): void {
     $pdo = Database::connection();
     assertSame(0, Schema::upgrade($pdo, 'sqlite'), 'upgrade is a no-op when schema is current');
     Database::execute('DROP INDEX idx_jobs_status_published');
@@ -1543,6 +1627,11 @@ test('schema upgrade creates missing indexes and maintenance records version', f
         0
     );
     assertSame(1, $exists, 'dropped index exists again');
+
+    Database::execute("DELETE FROM job_sources WHERE slug = 'jobicy'");
+    assertSame(1, Schema::upgrade($pdo, 'sqlite'), 'upgrade inserts a missing late source');
+    assertSame(1, Database::count('job_sources', "slug = 'jobicy'"), 'late source restored');
+    assertSame(0, Schema::upgrade($pdo, 'sqlite'), 'source seeding is idempotent');
 
     \App\Services\SystemService::set('schema_version', Schema::VERSION - 1);
     Database::execute('DROP INDEX idx_job_filters_user');

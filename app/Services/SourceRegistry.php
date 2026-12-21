@@ -7,9 +7,11 @@ use App\Services\JobSources\LeverAdapter;
 use App\Services\JobSources\ArbeitnowAdapter;
 use App\Services\JobSources\GreenhouseAdapter;
 use App\Services\JobSources\HimalayasAdapter;
+use App\Services\JobSources\JobicyAdapter;
 use App\Services\JobSources\JobSourceInterface;
 use App\Services\JobSources\RemotiveAdapter;
 use App\Services\JobSources\RemoteOkAdapter;
+use App\Services\JobSources\RssAdapter;
 
 final class SourceRegistry
 {
@@ -20,6 +22,8 @@ final class SourceRegistry
         'HimalayasAdapter' => HimalayasAdapter::class,
         'GreenhouseAdapter' => GreenhouseAdapter::class,
         'LeverAdapter' => LeverAdapter::class,
+        'JobicyAdapter' => JobicyAdapter::class,
+        'RssAdapter' => RssAdapter::class,
     ];
 
     private const SLUGS = [
@@ -29,6 +33,8 @@ final class SourceRegistry
         'himalayas' => HimalayasAdapter::class,
         'greenhouse' => GreenhouseAdapter::class,
         'lever' => LeverAdapter::class,
+        'jobicy' => JobicyAdapter::class,
+        'rss' => RssAdapter::class,
     ];
 
     public static function make(string $adapter, ?string $slug = null): JobSourceInterface
