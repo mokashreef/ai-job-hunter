@@ -217,7 +217,37 @@ if (!function_exists('is_https')) {
 if (!function_exists('redirect')) {
     function redirect(string $path, int $status = 302): never
     {
-        $target = str_starts_with($path, 'http') ? $path : url($path);
+        if ($status < 300 || $status > 399) {
+            $status = 302;
+        }
+        if (preg_match('/[\r\n\x00]/', $path) === 1) {
+            $path = '/';
+        }
+        $absolute = preg_match('#^https?://#i', $path) === 1;
+        if ($absolute) {
+            $allowedHost = '';
+            $allowedPort = null;
+            if (Config::isInstalled()) {
+                $base = (string) Config::get('app.url', '');
+                $allowedHost = (string) parse_url($base, PHP_URL_HOST);
+                $port = parse_url($base, PHP_URL_PORT);
+                $allowedPort = $port === null || $port === false ? null : (int) $port;
+            }
+            if ($allowedHost === '') {
+                $hostHeader = (string) ($_SERVER['HTTP_HOST'] ?? '');
+                $allowedHost = (string) parse_url('http://' . $hostHeader, PHP_URL_HOST);
+                $port = parse_url('http://' . $hostHeader, PHP_URL_PORT);
+                $allowedPort = $port === null || $port === false ? null : (int) $port;
+            }
+            if (\App\Support\Url::sameOrigin($path, $allowedHost, $allowedPort) === null) {
+                $path = '/';
+                $absolute = false;
+            }
+        }
+        if (!$absolute && preg_match('#^[a-z][a-z0-9+.-]*:#i', $path) === 1) {
+            $path = '/';
+        }
+        $target = $absolute ? $path : url($path);
         header('Location: ' . $target, true, $status);
         exit;
     }

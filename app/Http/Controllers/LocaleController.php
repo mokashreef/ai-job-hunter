@@ -15,10 +15,10 @@ final class LocaleController extends Controller
             $locale = 'en';
         }
         Lang::load($locale);
-        $target = $request->input('redirect');
-        if (!is_string($target) || $target === '' || !str_starts_with($target, '/') || str_starts_with($target, '//')) {
-            $target = $this->safeBack(auth() !== null ? '/dashboard' : '/');
-        }
+        $target = \App\Support\Url::safeLocalPath(
+            is_string($request->input('redirect')) ? $request->input('redirect') : null,
+            $this->safeBack(auth() !== null ? '/dashboard' : '/')
+        );
         redirect($target);
     }
 }

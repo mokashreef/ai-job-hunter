@@ -41,6 +41,7 @@ use App\Support\JobSearchFilters;
 use App\Support\JobTypes;
 use App\Support\Salary;
 use App\Support\Skills;
+use App\Support\Url;
 
 final class FakeAiProvider implements ProviderInterface
 {
@@ -369,6 +370,28 @@ test('CSRF token round-trip accepts only the session token', function (): void {
     assertTrue(Csrf::check($token));
     assertFalse(Csrf::check(str_repeat('a', 64)));
     assertFalse(Csrf::check(null));
+});
+
+test('local redirect validation rejects protocol-relative, backslash and control-character bypasses', function (): void {
+    assertSame('/jobs?q=php&page=2', Url::safeLocalPath('/jobs?q=php&page=2', '/dashboard'));
+    assertSame('/dashboard', Url::safeLocalPath('', '/dashboard'));
+    assertSame('/dashboard', Url::safeLocalPath('https://evil.test/phish', '/dashboard'));
+    assertSame('/dashboard', Url::safeLocalPath('//evil.test/phish', '/dashboard'));
+    assertSame('/dashboard', Url::safeLocalPath('/\\evil.test', '/dashboard'));
+    assertSame('/dashboard', Url::safeLocalPath('/%5cevil.test', '/dashboard'));
+    assertSame('/dashboard', Url::safeLocalPath('/%2fevil.test', '/dashboard'));
+    assertSame('/dashboard', Url::safeLocalPath("/jobs\r\nLocation: https://evil.test", '/dashboard'));
+    assertSame('/dashboard', Url::safeLocalPath('/jobs%0d%0aLocation:%20https://evil.test', '/dashboard'));
+    assertSame('/dashboard', Url::safeLocalPath('dashboard', '/dashboard'));
+    assertSame('/', Url::safeLocalPath('', 'https://evil.test'));
+
+    assertSame(
+        'https://aijob.code-elta6ur.net/jobs',
+        Url::sameOrigin('https://aijob.code-elta6ur.net/jobs', 'aijob.code-elta6ur.net')
+    );
+    assertSame(null, Url::sameOrigin('https://evil.test/jobs', 'aijob.code-elta6ur.net'));
+    assertSame(null, Url::sameOrigin('javascript:alert(1)', 'aijob.code-elta6ur.net'));
+    assertSame(null, Url::sameOrigin('https://aijob.code-elta6ur.net:8443/jobs', 'aijob.code-elta6ur.net', 443));
 });
 
 // --------------------------------------------------------------- eligibility

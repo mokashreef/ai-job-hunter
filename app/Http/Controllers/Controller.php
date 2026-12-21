@@ -55,7 +55,7 @@ abstract class Controller
         if ($path === '' || $path === false) {
             return $fallback;
         }
-        return '/' . ltrim($path, '/');
+        return \App\Support\Url::safeLocalPath('/' . ltrim($path, '/'), $fallback);
     }
 
     /**
