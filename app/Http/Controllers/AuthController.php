@@ -38,10 +38,7 @@ final class AuthController extends Controller
             Session::flash('info', __('auth.verify_prompt'));
             redirect('/account/verify');
         }
-        $intended = (string) Session::pull('intended', '');
-        if ($intended === '' || !str_starts_with($intended, '/') || str_starts_with($intended, '//')) {
-            $intended = '/dashboard';
-        }
+        $intended = \App\Support\Url::safeLocalPath((string) Session::pull('intended', ''), '/dashboard');
         Session::flash('success', __('auth.welcome_back', ['name' => (string) $user['name']]));
         redirect($intended);
     }
