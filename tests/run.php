@@ -44,6 +44,7 @@ use App\Support\JobTypes;
 use App\Support\Salary;
 use App\Support\Skills;
 use App\Support\Url;
+use App\Support\UploadedFile;
 
 final class FakeAiProvider implements ProviderInterface
 {
@@ -1796,6 +1797,46 @@ test('public jobs RSS feed is valid XML with escaped titles and descriptions', f
     $emptyDoc = simplexml_load_string($empty, SimpleXMLElement::class, LIBXML_NONET);
     assertTrue($emptyDoc !== false, 'empty feed is still valid XML');
     assertSame(0, count($emptyDoc->channel->item));
+});
+
+test('uploaded resume validation checks extension, size, upload status and real MIME signature', function () use ($tmpDir): void {
+    $allowed = UploadedFile::allowedExtensions();
+    assertSame('no_file', UploadedFile::validate([], $allowed));
+    assertSame('no_file', UploadedFile::validate(['error' => UPLOAD_ERR_NO_FILE], $allowed));
+
+    $tooLarge = ['name' => 'resume.pdf', 'tmp_name' => 'x', 'size' => 999999, 'error' => UPLOAD_ERR_OK];
+    assertSame('too_large', UploadedFile::validate($tooLarge, $allowed, 10));
+
+    assertSame('bad_extension', UploadedFile::validate(['name' => 'resume.exe', 'tmp_name' => 'x', 'error' => UPLOAD_ERR_OK], $allowed));
+
+    $fakePdf = $tmpDir . '/fake.pdf';
+    file_put_contents($fakePdf, "%PDF-1.4 fake\n");
+    assertSame('not_uploaded', UploadedFile::validate(['name' => 'resume.pdf', 'tmp_name' => $fakePdf, 'error' => UPLOAD_ERR_OK], $allowed));
+
+    $renamed = $tmpDir . '/resume.txt';
+    file_put_contents($renamed, "%PDF-1.4 fake\n");
+    $res = UploadedFile::validate(['name' => 'resume.txt', 'tmp_name' => $renamed, 'error' => UPLOAD_ERR_OK], $allowed, null, false);
+    assertSame('bad_mime', $res);
+
+    $validPdf = $tmpDir . '/resume.pdf';
+    file_put_contents($validPdf, "%PDF-1.4\nfake");
+    $res = UploadedFile::validate(['name' => 'resume.pdf', 'tmp_name' => $validPdf, 'error' => UPLOAD_ERR_OK], $allowed, null, false);
+    assertSame(null, $res);
+
+    $txtPath = $tmpDir . '/resume.txt';
+    file_put_contents($txtPath, "John Doe\nSenior Engineer");
+    $res = UploadedFile::validate(['name' => 'resume.txt', 'tmp_name' => $txtPath, 'error' => UPLOAD_ERR_OK], $allowed, null, false);
+    assertSame(null, $res);
+
+    $zipPath = $tmpDir . '/cv.docx';
+    $zip = new ZipArchive();
+    assertSame(true, $zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE));
+    assertSame(true, $zip->addFromString('doc.xml', 'data'));
+    assertSame(true, $zip->close());
+    $res = UploadedFile::validate(['name' => 'resume.pdf', 'tmp_name' => $zipPath, 'error' => UPLOAD_ERR_OK], $allowed, null, false);
+    assertSame('bad_mime', $res);
+    $res = UploadedFile::validate(['name' => 'resume.docx', 'tmp_name' => $zipPath, 'error' => UPLOAD_ERR_OK], $allowed, null, false);
+    assertSame(null, $res);
 });
 
 // ----------------------------------------------------------------- branding

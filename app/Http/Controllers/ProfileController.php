@@ -12,6 +12,7 @@ use App\Services\ResumeParser;
 use App\Support\Countries;
 use App\Support\JobTypes;
 use App\Support\Skills;
+use App\Support\UploadedFile;
 
 final class ProfileController extends Controller
 {
@@ -106,18 +107,22 @@ final class ProfileController extends Controller
     {
         $userId = $this->userId();
         $file = $request->file('resume');
-        if ($file === null || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-            $this->fail(__('profile.import_no_file'), '/profile/import');
-        }
         $maxBytes = (int) config('uploads.max_bytes', 5 * 1024 * 1024);
-        if ((int) $file['size'] > $maxBytes) {
-            $this->fail(__('profile.import_too_large'), '/profile/import');
+        $error = UploadedFile::validate($file ?? [], UploadedFile::allowedExtensions(), $maxBytes);
+        if ($error !== null) {
+            if ($error === 'no_file') {
+                $this->fail(__('profile.import_no_file'), '/profile/import');
+            }
+            if ($error === 'too_large') {
+                $this->fail(__('profile.import_too_large'), '/profile/import');
+            }
+            if ($error === 'not_uploaded') {
+                $this->fail(__('profile.import_not_uploaded'), '/profile/import');
+            }
+            $this->fail(__('profile.import_bad_type'), '/profile/import');
         }
         $original = (string) ($file['name'] ?? 'resume');
         $extension = strtolower((string) pathinfo($original, PATHINFO_EXTENSION));
-        if (!in_array($extension, ['pdf', 'docx', 'txt'], true)) {
-            $this->fail(__('profile.import_bad_type'), '/profile/import');
-        }
         $dir = STORAGE_PATH . '/private/resumes/' . $userId;
         if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
             $this->fail(__('errors.generic'), '/profile/import');
