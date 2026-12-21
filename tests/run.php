@@ -41,6 +41,7 @@ use App\Support\JobFeed;
 use App\Support\JobPostingSchema;
 use App\Support\JobSearchFilters;
 use App\Support\JobTypes;
+use App\Support\JobRelated;
 use App\Support\Salary;
 use App\Support\Skills;
 use App\Support\Url;
@@ -1621,6 +1622,47 @@ test('keyword search matches skills and tags in SQL and memory matching', functi
     assertFalse(JobSearchFilters::matches($skillRow, ['q' => 'angular']), 'memory no match for unrelated keyword');
     $tagRow = Database::first('SELECT * FROM jobs WHERE id = ?', [$tagJob]) ?? [];
     assertTrue(JobSearchFilters::matches($tagRow, ['q' => 'angular']), 'memory match on tag');
+});
+
+test('related jobs include shared skills plus same category or company', function () use ($makeJob): void {
+    $current = [
+        'id' => 1,
+        'company' => 'Acme',
+        'category' => 'Engineering',
+        'required_skills' => json_encode(['PHP']),
+    ];
+    $candidates = [
+        ['id' => 2, 'company' => 'Beta', 'category' => null, 'required_skills' => json_encode(['Docker'])],
+        ['id' => 3, 'company' => 'Gamma', 'category' => null, 'required_skills' => json_encode(['PHP', 'Go'])],
+        ['id' => 4, 'company' => 'Acme', 'category' => null, 'required_skills' => json_encode(['Go'])],
+    ];
+    $related = JobRelated::pick($current, $candidates);
+    assertSame([3, 4], array_map(static fn (array $r): int => (int) ($r['id'] ?? 0), $related), 'related picks skill and company matches');
+
+    $categoryMate = [['id' => 5, 'company' => 'Zeta', 'category' => 'Engineering', 'required_skills' => '[]']];
+    $picked = JobRelated::pick($current, $categoryMate);
+    assertSame([5], array_map(static fn (array $r): int => (int) ($r['id'] ?? 0), $picked), 'same category counts as related');
+
+    $limited = JobRelated::pick($current, $candidates, 1);
+    assertSame([3], array_map(static fn (array $r): int => (int) ($r['id'] ?? 0), $limited), 'limit respected');
+
+    $skillJob = $makeJob(['title' => 'Skill Current', 'required_skills' => json_encode(['PHP'])]);
+    $skillBuddy = $makeJob(['title' => 'Skill Buddy', 'required_skills' => json_encode(['PHP', 'Go'])]);
+    $unrelated = $makeJob(['title' => 'Unrelated Role', 'required_skills' => json_encode(['Rust'])]);
+    $currentRow = Database::first('SELECT * FROM jobs WHERE id = ?', [$skillJob]) ?? [];
+    $candidates = Database::select(
+        'SELECT * FROM jobs WHERE id IN (?, ?) ORDER BY id ASC',
+        [$skillBuddy, $unrelated]
+    );
+    $related = JobRelated::pick($currentRow, $candidates);
+    assertSame([$skillBuddy], array_map(static fn (array $r): int => (int) ($r['id'] ?? 0), $related), 'DB rows with shared skill are related');
+    $unrelatedRow = Database::first('SELECT * FROM jobs WHERE id = ?', [$unrelated]) ?? [];
+    $others = Database::select(
+        'SELECT * FROM jobs WHERE id IN (?, ?) ORDER BY id ASC',
+        [$skillJob, $skillBuddy]
+    );
+    $related2 = JobRelated::pick($unrelatedRow, $others);
+    assertSame([], $related2, 'unrelated job has no related rows');
 });
 
 test('job alerts respect salary and freshness filters', function () use ($makeJob, $userId): void {
