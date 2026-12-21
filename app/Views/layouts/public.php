@@ -12,6 +12,16 @@ if ($user !== null) {
     $recentNotifications = \App\Services\NotificationService::recent((int) $user['id'], 5);
 }
 $pageTitle = isset($title) && $title !== '' ? $title . ' · ' . $siteName : $siteName . ' — ' . __('brand.tagline');
+$canonical = $canonical ?? url(ltrim($currentPath, '/'));
+$robots = $robots ?? '';
+$ogType = $ogType ?? 'website';
+$metaDescription = $meta_description ?? __('brand.meta_description');
+$ogImage = $ogImage ?? asset('img/logo.svg');
+$schemas = [];
+$jsonLd = $jsonLd ?? [];
+if (is_array($jsonLd)) {
+    $schemas = (isset($jsonLd['@context']) || isset($jsonLd['@type'])) ? [$jsonLd] : $jsonLd;
+}
 ?>
 <!doctype html>
 <html lang="<?= e(lang()) ?>" dir="<?= is_rtl() ? 'rtl' : 'ltr' ?>" data-theme="<?= e(theme()) ?>">
@@ -19,7 +29,22 @@ $pageTitle = isset($title) && $title !== '' ? $title . ' · ' . $siteName : $sit
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e($pageTitle) ?></title>
-    <meta name="description" content="<?= e($meta_description ?? __('brand.meta_description')) ?>">
+    <meta name="description" content="<?= e($metaDescription) ?>">
+    <?php if ($robots !== ''): ?><meta name="robots" content="<?= e($robots) ?>"><?php endif; ?>
+    <?php if ($canonical !== ''): ?><link rel="canonical" href="<?= e($canonical) ?>"><?php endif; ?>
+    <meta property="og:site_name" content="<?= e($siteName) ?>">
+    <meta property="og:type" content="<?= e($ogType) ?>">
+    <meta property="og:title" content="<?= e($pageTitle) ?>">
+    <meta property="og:description" content="<?= e($metaDescription) ?>">
+    <?php if ($canonical !== ''): ?><meta property="og:url" content="<?= e($canonical) ?>"><?php endif; ?>
+    <meta property="og:image" content="<?= e($ogImage) ?>">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="<?= e($pageTitle) ?>">
+    <meta name="twitter:description" content="<?= e($metaDescription) ?>">
+    <link rel="alternate" type="application/rss+xml" title="<?= e(__('jobs.rss_title')) ?>" href="<?= e(url('jobs.rss')) ?>">
+    <?php foreach ($schemas as $schema): ?>
+        <?php if (is_array($schema)): ?><script type="application/ld+json"><?= json_encode($schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script><?php endif; ?>
+    <?php endforeach; ?>
     <meta name="theme-color" content="#0f766e">
     <?= csrf_meta() ?>
     <link rel="icon" href="<?= e(asset('img/favicon.svg')) ?>" type="image/svg+xml">
@@ -144,6 +169,7 @@ $pageTitle = isset($title) && $title !== '' ? $title . ' · ' . $siteName : $sit
                 <h2 class="site-footer__title"><?= e(__('footer.product')) ?></h2>
                 <ul class="site-footer__links">
                     <li><a href="<?= e(url('jobs')) ?>"><?= e(__('nav.jobs')) ?></a></li>
+                    <li><a href="<?= e(url('jobs.rss')) ?>"><?= e(__('jobs.rss_link')) ?></a></li>
                     <li><a href="<?= e(url('register')) ?>"><?= e(__('nav.register')) ?></a></li>
                     <li><a href="<?= e(url('faq')) ?>"><?= e(__('nav.faq')) ?></a></li>
                 </ul>

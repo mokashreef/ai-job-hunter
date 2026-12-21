@@ -8,6 +8,8 @@ use App\Core\Request;
 use App\Core\Session;
 use App\Services\MatchService;
 use App\Services\ProfileService;
+use App\Support\JobFeed;
+use App\Support\JobPostingSchema;
 use App\Support\JobSearchFilters;
 use App\Support\Salary;
 
@@ -84,6 +86,10 @@ final class JobController extends Controller
         $this->view('jobs/index', [
             'title' => __('jobs.title'),
             'meta_description' => __('jobs.meta_description'),
+            'canonical' => url('jobs'),
+            'robots' => (JobSearchFilters::saveable($filters) !== [] || $filters['sort'] !== 'latest')
+                ? 'noindex,follow'
+                : 'index,follow',
             'jobs' => $jobs,
             'filters' => $filters,
             'pagination' => $pagination,
@@ -93,6 +99,39 @@ final class JobController extends Controller
             'appStatuses' => $appStatuses,
             'user' => $user,
         ]);
+    }
+
+    public function feed(Request $request): void
+    {
+        $filters = JobSearchFilters::normalize([
+            'q' => $request->input('q', ''),
+            'remote' => $request->input('remote', ''),
+            'type' => $request->input('type', ''),
+            'level' => $request->input('level', ''),
+            'country' => $request->input('country', ''),
+            'source' => $request->input('source', ''),
+            'salary_min' => $request->input('salary_min', ''),
+            'since' => $request->input('since', ''),
+        ]);
+        $where = ["j.status = 'active'"];
+        $params = [];
+        foreach (JobSearchFilters::where($filters, $params) as $condition) {
+            $where[] = $condition;
+        }
+        $jobs = Database::select(
+            'SELECT j.*, s.name AS source_name FROM jobs j'
+            . ' LEFT JOIN job_sources s ON s.id = j.source_id'
+            . ' WHERE ' . implode(' AND ', $where)
+            . ' ORDER BY COALESCE(j.published_at, j.collected_at) DESC, j.id DESC LIMIT 50',
+            $params
+        );
+        $siteName = lang() === 'ar'
+            ? (string) config('app.name_ar', config('app.name', 'AI Job Hunter'))
+            : (string) config('app.name', 'AI Job Hunter');
+        $title = $siteName . ' — ' . __('jobs.rss_title');
+        header('Content-Type: application/rss+xml; charset=utf-8');
+        header('Cache-Control: public, max-age=300');
+        echo JobFeed::rss($jobs, url(''), $title, __('jobs.rss_description'), lang());
     }
 
     public function show(Request $request, string $id): void
@@ -126,9 +165,14 @@ final class JobController extends Controller
             . ' ORDER BY COALESCE(j.published_at, j.collected_at) DESC LIMIT 3',
             [(int) $job['id'], (string) ($job['category'] ?? ''), (string) $job['company']]
         );
+        $canonical = url('jobs/' . (int) $job['id']);
         $this->view('jobs/show', [
             'title' => (string) $job['title'] . ' — ' . (string) $job['company'],
             'meta_description' => truncate(strip_tags((string) ($job['description'] ?? '')), 158),
+            'canonical' => $canonical,
+            'robots' => ($job['status'] ?? '') === 'active' ? 'index,follow' : 'noindex,follow',
+            'ogType' => 'article',
+            'jsonLd' => [JobPostingSchema::forJob($job, $canonical)],
             'job' => $job,
             'match' => $match,
             'application' => $application,
