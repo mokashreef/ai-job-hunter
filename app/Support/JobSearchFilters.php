@@ -119,8 +119,9 @@ final class JobSearchFilters
 
         if ($f['q'] !== '') {
             $like = '%' . addcslashes($f['q'], '%_\\') . '%';
-            $where[] = '(LOWER(j.title) LIKE ? OR LOWER(j.company) LIKE ? OR LOWER(j.description) LIKE ?)';
-            array_push($params, mb_strtolower($like), mb_strtolower($like), mb_strtolower($like));
+            $where[] = '(LOWER(j.title) LIKE ? OR LOWER(j.company) LIKE ? OR LOWER(j.description) LIKE ?'
+                . ' OR LOWER(COALESCE(j.required_skills, \'[]\')) LIKE ? OR LOWER(COALESCE(j.tags, \'[]\')) LIKE ?)';
+            array_push($params, mb_strtolower($like), mb_strtolower($like), mb_strtolower($like), mb_strtolower($like), mb_strtolower($like));
         }
         if ($f['remote'] !== '') {
             $where[] = 'j.is_remote = ?';
@@ -171,7 +172,8 @@ final class JobSearchFilters
             $searchable = mb_strtolower(
                 (string) ($job['title'] ?? '') . ' '
                 . (string) ($job['company'] ?? '') . ' '
-                . (string) ($job['description'] ?? '')
+                . (string) ($job['description'] ?? '') . ' '
+                . self::searchableExtras($job)
             );
             if (!str_contains($searchable, $needle)) {
                 return false;
@@ -225,5 +227,27 @@ final class JobSearchFilters
         }
 
         return true;
+    }
+
+    /**
+     * Extra searchable text from a job row: required skills and tags.
+     */
+    private static function searchableExtras(array $job): string
+    {
+        $parts = [];
+        foreach (['required_skills', 'tags'] as $key) {
+            $value = $job[$key] ?? null;
+            if (is_array($value)) {
+                $parts[] = implode(' ', array_map('strval', $value));
+            } elseif (is_string($value) && trim($value) !== '') {
+                $decoded = json_decode($value, true);
+                if (is_array($decoded)) {
+                    $parts[] = implode(' ', array_map('strval', $decoded));
+                } else {
+                    $parts[] = $value;
+                }
+            }
+        }
+        return implode(' ', $parts);
     }
 }
