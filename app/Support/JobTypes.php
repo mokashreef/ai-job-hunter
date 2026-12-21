@@ -26,6 +26,9 @@ final class JobTypes
         if ($v === '') {
             return 'unknown';
         }
+        if (array_key_exists($v, self::options())) {
+            return $v;
+        }
         $map = [
             'full_time' => ['full time', 'full-time', 'fulltime', 'permanent', 'regular full time', 'full time employee', 'f/t'],
             'part_time' => ['part time', 'part-time', 'parttime', 'p/t'],

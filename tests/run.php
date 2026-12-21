@@ -478,6 +478,9 @@ test('job types and titles match aliases on word boundaries only', function (): 
     assertSame('junior', JobTypes::normalizeLevel('Jr. Developer'));
     assertSame('senior', JobTypes::normalizeLevel('Sr. Software Engineer'));
     assertSame('full_time', JobTypes::normalize('Full-Time'));
+    assertSame('full_time', JobTypes::normalize('full_time'));
+    assertSame('part_time', JobTypes::normalize('Part Time'));
+    assertSame('part_time', JobTypes::normalize('part_time'));
     assertSame('freelance', JobTypes::normalize('Independent Contractor'));
     assertSame('contract', JobTypes::normalize('Contractor'));
     assertSame('contract', JobTypes::normalize('B2B Contract'));
