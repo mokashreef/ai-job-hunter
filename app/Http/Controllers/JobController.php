@@ -10,6 +10,7 @@ use App\Services\MatchService;
 use App\Services\ProfileService;
 use App\Support\JobFeed;
 use App\Support\JobPostingSchema;
+use App\Support\JobRelated;
 use App\Support\JobSearchFilters;
 use App\Support\Salary;
 
@@ -159,12 +160,13 @@ final class JobController extends Controller
             $application = Database::first('SELECT * FROM applications WHERE user_id = ? AND job_id = ? LIMIT 1', [$userId, (int) $job['id']]);
             $saved = $application !== null;
         }
-        $related = Database::select(
+        $relatedCandidates = Database::select(
             "SELECT j.*, s.name AS source_name FROM jobs j LEFT JOIN job_sources s ON s.id = j.source_id"
-            . " WHERE j.status = 'active' AND j.id != ? AND (j.category = ? OR j.company = ?)"
-            . ' ORDER BY COALESCE(j.published_at, j.collected_at) DESC LIMIT 3',
-            [(int) $job['id'], (string) ($job['category'] ?? ''), (string) $job['company']]
+            . " WHERE j.status = 'active' AND j.id != ?"
+            . ' ORDER BY COALESCE(j.published_at, j.collected_at) DESC LIMIT 60',
+            [(int) $job['id']]
         );
+        $related = JobRelated::pick($job, $relatedCandidates);
         $canonical = url('jobs/' . (int) $job['id']);
         $this->view('jobs/show', [
             'title' => (string) $job['title'] . ' — ' . (string) $job['company'],
