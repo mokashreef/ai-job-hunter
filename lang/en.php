@@ -1175,8 +1175,17 @@ return [
 
     // ------------------------------------------------------ extra app labels
     'jobs.sort' => 'Sort by',
+    'jobs.sort_match' => 'Best match',
     'jobs.company_size' => 'Company size',
     'jobs.salary_period' => 'per :period',
+    'jobs.salary_min' => 'Minimum annual salary',
+    'jobs.salary_min_placeholder' => 'e.g. 30000',
+    'jobs.salary_min_value' => 'Salary ≥ :amount',
+    'jobs.posted_within' => 'Posted within',
+    'jobs.since_any' => 'Any time',
+    'jobs.since_1' => 'Last 24 hours',
+    'jobs.since_7' => 'Last 7 days',
+    'jobs.since_30' => 'Last 30 days',
     'jobs.saved_searches' => 'Saved searches',
     'jobs.saved_searches_lead' => 'Your saved search filters. New matching jobs trigger an alert in the notifications feed and by email when configured.',
     'jobs.search_name' => 'Search name',

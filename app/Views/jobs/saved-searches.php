@@ -51,6 +51,10 @@
                             $labels[] = country_name($val);
                         } elseif ($key === 'source') {
                             $labels[] = $sourceNames[$val] ?? $val;
+                        } elseif ($key === 'salary_min') {
+                            $labels[] = __('jobs.salary_min_value', ['amount' => number_format((int) $val)]);
+                        } elseif ($key === 'since') {
+                            $labels[] = in_array((int) $val, [1, 7, 30], true) ? __('jobs.since_' . (int) $val) : $val;
                         } else {
                             $labels[] = $val;
                         }

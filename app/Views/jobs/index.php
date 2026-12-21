@@ -5,11 +5,21 @@
 /** @var array $sources */
 /** @var array $countries */
 /** @var array|null $user */
+use App\Support\JobSearchFilters;
 use App\Support\JobTypes;
 
 $jobTypes = JobTypes::options();
 $levels = JobTypes::levels();
 $q = static fn (string $key): string => e((string) ($filters[$key] ?? ''));
+$hasAdvancedFilters = $filters['remote'] !== ''
+    || $filters['type'] !== ''
+    || $filters['level'] !== ''
+    || $filters['country'] !== ''
+    || $filters['source'] !== ''
+    || (int) $filters['salary_min'] > 0
+    || (int) $filters['since'] > 0
+    || $filters['sort'] !== 'latest';
+$saveableFilters = JobSearchFilters::saveable($filters);
 ?>
 <div class="page-head">
     <div>
@@ -30,7 +40,7 @@ $q = static fn (string $key): string => e((string) ($filters[$key] ?? ''));
         <input id="q" name="q" type="search" value="<?= $q('q') ?>" placeholder="<?= e(__('jobs.search_placeholder')) ?>">
         <button class="btn btn--primary" type="submit"><?= e(__('common.search')) ?></button>
     </div>
-    <details class="filter-bar__more" <?= array_filter([$filters['remote'], $filters['type'], $filters['level'], $filters['country'], $filters['source']]) ? 'open' : '' ?>>
+    <details class="filter-bar__more" <?= $hasAdvancedFilters ? 'open' : '' ?>>
         <summary><?= e(__('jobs.filters')) ?></summary>
         <div class="filter-grid">
             <div class="field">
@@ -81,10 +91,30 @@ $q = static fn (string $key): string => e((string) ($filters[$key] ?? ''));
                 </select>
             </div>
             <div class="field">
+                <label for="salary_min"><?= e(__('jobs.salary_min')) ?></label>
+                <input id="salary_min" name="salary_min" type="number" min="0" step="1000" inputmode="numeric"
+                       value="<?= (int) $filters['salary_min'] > 0 ? (int) $filters['salary_min'] : '' ?>"
+                       placeholder="<?= e(__('jobs.salary_min_placeholder')) ?>">
+            </div>
+            <div class="field">
+                <label for="since"><?= e(__('jobs.posted_within')) ?></label>
+                <select id="since" name="since">
+                    <option value=""><?= e(__('jobs.since_any')) ?></option>
+                    <?php foreach (JobSearchFilters::SINCE_DAYS as $days): ?>
+                        <option value="<?= $days ?>" <?= (int) $filters['since'] === $days ? 'selected' : '' ?>>
+                            <?= e(__('jobs.since_' . $days)) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="field">
                 <label for="sort"><?= e(__('jobs.sort')) ?></label>
                 <select id="sort" name="sort">
                     <option value="latest" <?= $filters['sort'] === 'latest' ? 'selected' : '' ?>><?= e(__('jobs.sort_latest')) ?></option>
                     <option value="salary" <?= $filters['sort'] === 'salary' ? 'selected' : '' ?>><?= e(__('jobs.sort_salary')) ?></option>
+                    <?php if ($user !== null): ?>
+                        <option value="match" <?= $filters['sort'] === 'match' ? 'selected' : '' ?>><?= e(__('jobs.sort_match')) ?></option>
+                    <?php endif; ?>
                 </select>
             </div>
             <div class="field field--actions">
@@ -95,24 +125,12 @@ $q = static fn (string $key): string => e((string) ($filters[$key] ?? ''));
     </details>
 </form>
 
-<?php
-$savedFilterKeys = ['q', 'remote', 'type', 'level', 'country', 'source'];
-$hasActiveFilters = false;
-foreach ($savedFilterKeys as $savedFilterKey) {
-    if ((string) ($filters[$savedFilterKey] ?? '') !== '') {
-        $hasActiveFilters = true;
-        break;
-    }
-}
-?>
-<?php if ($user !== null && $hasActiveFilters): ?>
+<?php if ($user !== null && $saveableFilters !== []): ?>
     <div class="save-search-bar">
         <form method="post" action="<?= e(url('saved-searches')) ?>" class="form--inline">
             <?= csrf_field() ?>
-            <?php foreach ($savedFilterKeys as $savedFilterKey): ?>
-                <?php if ((string) ($filters[$savedFilterKey] ?? '') !== ''): ?>
-                    <input type="hidden" name="<?= e($savedFilterKey) ?>" value="<?= e((string) $filters[$savedFilterKey]) ?>">
-                <?php endif; ?>
+            <?php foreach ($saveableFilters as $savedFilterKey => $savedFilterValue): ?>
+                <input type="hidden" name="<?= e((string) $savedFilterKey) ?>" value="<?= e((string) $savedFilterValue) ?>">
             <?php endforeach; ?>
             <input type="text" name="name" placeholder="<?= e(__('jobs.search_name_placeholder')) ?>" maxlength="120" class="input--sm">
             <button type="submit" class="btn btn--primary btn--sm"><?= e(__('jobs.save_search')) ?></button>

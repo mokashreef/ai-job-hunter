@@ -37,7 +37,9 @@ use App\Services\ResumeDocumentService;
 use App\Services\ResumeParser;
 use App\Services\SourceRegistry;
 use App\Support\Countries;
+use App\Support\JobSearchFilters;
 use App\Support\JobTypes;
+use App\Support\Salary;
 use App\Support\Skills;
 
 final class FakeAiProvider implements ProviderInterface
@@ -1303,6 +1305,231 @@ test('cron alerts notify matching saved searches once and link to new jobs', fun
     assertNotContains('/jobs/' . $oldJob, (string) json_encode($rows));
 });
 
+// ---------------------------------------------------------- job search filters
+
+test('job search filters validate input, annualize salaries and build consistent SQL', function () use ($makeJob): void {
+    $invalid = JobSearchFilters::normalize([
+        'q' => "  PHP\x00  ",
+        'remote' => 'moon',
+        'type' => 'nope',
+        'level' => 'boss',
+        'country' => 'palestine',
+        'source' => '../bad',
+        'sort' => 'weird',
+        'salary_min' => '-5',
+        'since' => '14',
+    ]);
+    assertSame('PHP', $invalid['q']);
+    assertSame('', $invalid['remote']);
+    assertSame('', $invalid['type']);
+    assertSame('', $invalid['level']);
+    assertSame('', $invalid['country']);
+    assertSame('', $invalid['source']);
+    assertSame('latest', $invalid['sort']);
+    assertSame(0, $invalid['salary_min']);
+    assertSame(0, $invalid['since']);
+    assertSame([], JobSearchFilters::saveable(['sort' => 'match', 'remote' => 'moon']), 'sort and invalid values are not saveable');
+
+    $valid = JobSearchFilters::normalize([
+        'q' => '  PHP  ',
+        'remote' => 'remote',
+        'type' => 'full_time',
+        'level' => 'mid',
+        'country' => 'ps',
+        'source' => 'Remotive',
+        'sort' => 'match',
+        'salary_min' => '30000.4',
+        'since' => '7',
+    ]);
+    assertSame('remotive', $valid['source']);
+    assertSame('PS', $valid['country']);
+    assertSame(30000, $valid['salary_min']);
+    assertSame(7, $valid['since']);
+    assertSame([
+        'q' => 'PHP',
+        'remote' => 'remote',
+        'type' => 'full_time',
+        'level' => 'mid',
+        'country' => 'PS',
+        'source' => 'remotive',
+        'salary_min' => 30000,
+        'since' => 7,
+    ], JobSearchFilters::saveable($valid), 'saved search keeps filters but not sort');
+
+    assertSame(60000.0, Salary::annualize(5000, 'month'));
+    assertSame(104000.0, Salary::annualize(50, 'hour'));
+    assertSame(90000.0, Salary::annualize(90000, null));
+
+    $source = Database::first('SELECT id, slug FROM job_sources ORDER BY id ASC LIMIT 1');
+    assertTrue($source !== null, 'seeded source exists');
+    $now = time();
+    $makeJob([
+        'title' => 'FilterTest Monthly Role',
+        'company' => 'Filter Co',
+        'salary_min' => 4000,
+        'salary_max' => 5000,
+        'salary_period' => 'month',
+        'salary_currency' => 'USD',
+        'published_at' => gmdate('Y-m-d H:i:s', $now - 3600),
+        'collected_at' => gmdate('Y-m-d H:i:s', $now - 3600),
+        'source_id' => (int) $source['id'],
+        'original_url' => 'https://example.test/jobs/filter-monthly',
+        'fingerprint' => hash('sha256', 'filter-monthly'),
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+    $makeJob([
+        'title' => 'FilterTest Annual Low Role',
+        'company' => 'Filter Co',
+        'salary_min' => 30000,
+        'salary_max' => 35000,
+        'salary_period' => 'year',
+        'salary_currency' => 'USD',
+        'published_at' => gmdate('Y-m-d H:i:s', $now - 3600),
+        'collected_at' => gmdate('Y-m-d H:i:s', $now - 3600),
+        'source_id' => (int) $source['id'],
+        'original_url' => 'https://example.test/jobs/filter-annual-low',
+        'fingerprint' => hash('sha256', 'filter-annual-low'),
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+    $makeJob([
+        'title' => 'FilterTest Annual High Old Role',
+        'company' => 'Filter Co',
+        'salary_min' => 120000,
+        'salary_max' => 130000,
+        'salary_period' => 'year',
+        'salary_currency' => 'USD',
+        'published_at' => gmdate('Y-m-d H:i:s', $now - 40 * 86400),
+        'collected_at' => gmdate('Y-m-d H:i:s', $now - 40 * 86400),
+        'source_id' => (int) $source['id'],
+        'original_url' => 'https://example.test/jobs/filter-old-high',
+        'fingerprint' => hash('sha256', 'filter-old-high'),
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+    $makeJob([
+        'title' => 'FilterTest No Salary Role',
+        'company' => 'Filter Co',
+        'salary_min' => null,
+        'salary_max' => null,
+        'salary_period' => null,
+        'published_at' => gmdate('Y-m-d H:i:s', $now - 3600),
+        'collected_at' => gmdate('Y-m-d H:i:s', $now - 3600),
+        'source_id' => (int) $source['id'],
+        'original_url' => 'https://example.test/jobs/filter-no-salary',
+        'fingerprint' => hash('sha256', 'filter-no-salary'),
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $params = [];
+    $conditions = array_merge(
+        ["j.status = 'active'", "j.title LIKE 'FilterTest %'"],
+        JobSearchFilters::where(['salary_min' => 55000, 'since' => 7, 'source' => (string) $source['slug']], $params, $now)
+    );
+    $rows = Database::select(
+        'SELECT j.title FROM jobs j LEFT JOIN job_sources s ON s.id = j.source_id WHERE '
+        . implode(' AND ', $conditions) . ' ORDER BY j.title',
+        $params
+    );
+    assertSame(['FilterTest Monthly Role'], array_map(static fn (array $r): string => (string) $r['title'], $rows), 'salary + freshness + source filters');
+
+    $orderParams = [];
+    $orderRows = Database::select(
+        "SELECT j.title FROM jobs j WHERE j.title LIKE 'FilterTest %' AND COALESCE(j.salary_max, j.salary_min) IS NOT NULL"
+        . ' ORDER BY ' . Salary::annualSql('COALESCE(j.salary_max, j.salary_min)', 'j.salary_period') . ' DESC, j.title ASC',
+        $orderParams
+    );
+    assertSame(
+        ['FilterTest Annual High Old Role', 'FilterTest Monthly Role', 'FilterTest Annual Low Role'],
+        array_map(static fn (array $r): string => (string) $r['title'], $orderRows),
+        'salary ordering annualizes pay periods'
+    );
+
+    assertTrue(JobSearchFilters::matches([
+        'title' => 'PHP Role',
+        'company' => 'Co',
+        'description' => '',
+        'salary_max' => 5000,
+        'salary_period' => 'month',
+        'published_at' => gmdate('Y-m-d H:i:s', $now - 3600),
+    ], ['q' => 'php', 'salary_min' => 55000, 'since' => 7], $now), 'in-memory matcher accepts annualized salary');
+    assertFalse(JobSearchFilters::matches([
+        'title' => 'PHP Role',
+        'company' => 'Co',
+        'description' => '',
+        'salary_max' => 30000,
+        'salary_period' => 'year',
+        'published_at' => gmdate('Y-m-d H:i:s', $now - 3600),
+    ], ['q' => 'php', 'salary_min' => 55000], $now), 'in-memory matcher rejects low salary');
+    assertFalse(JobSearchFilters::matches([
+        'title' => 'PHP Role',
+        'company' => 'Co',
+        'description' => '',
+        'salary_max' => 90000,
+        'salary_period' => 'year',
+        'published_at' => gmdate('Y-m-d H:i:s', $now - 40 * 86400),
+    ], ['q' => 'php', 'since' => 7], $now), 'in-memory matcher rejects stale postings');
+});
+
+test('job alerts respect salary and freshness filters', function () use ($makeJob, $userId): void {
+    Database::execute('DELETE FROM job_filters');
+    Database::execute("DELETE FROM system_settings WHERE setting_key = 'last_job_alert_id'");
+    Database::execute("DELETE FROM notifications WHERE user_id = ? AND type = 'job_alert'", [$userId]);
+
+    Database::insert('job_filters', [
+        'user_id' => $userId,
+        'name' => 'Well Paid Recent',
+        'filters_json' => json_encode(['q' => 'Alert Filter', 'salary_min' => 50000, 'since' => 7], JSON_UNESCAPED_UNICODE),
+        'is_default' => 0,
+        'created_at' => gmdate('Y-m-d H:i:s', time() - 60),
+    ]);
+
+    $good = $makeJob([
+        'title' => 'Alert Filter Good Role',
+        'company' => 'Alert Filter Co',
+        'salary_min' => 5000,
+        'salary_max' => 6000,
+        'salary_period' => 'month',
+        'published_at' => gmdate('Y-m-d H:i:s', time() - 3600),
+        'collected_at' => now(),
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+    $makeJob([
+        'title' => 'Alert Filter Low Pay Role',
+        'company' => 'Alert Filter Co',
+        'salary_min' => 25000,
+        'salary_max' => 30000,
+        'salary_period' => 'year',
+        'published_at' => gmdate('Y-m-d H:i:s', time() - 3600),
+        'collected_at' => now(),
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+    $makeJob([
+        'title' => 'Alert Filter Old Posting Role',
+        'company' => 'Alert Filter Co',
+        'salary_min' => 90000,
+        'salary_max' => 100000,
+        'salary_period' => 'year',
+        'published_at' => gmdate('Y-m-d H:i:s', time() - 10 * 86400),
+        'collected_at' => now(),
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $result = \App\Services\CronRunner::run('alerts');
+    assertTrue(($result['alerts']['ok'] ?? false) === true, 'alerts task ok');
+    $rows = Database::select(
+        "SELECT * FROM notifications WHERE user_id = ? AND type = 'job_alert' ORDER BY id ASC",
+        [$userId]
+    );
+    assertSame(1, count($rows), 'only the matching job triggers an alert');
+    assertSame('/jobs/' . $good, (string) $rows[0]['link'], 'alert links to the matching job');
+});
+
 // ----------------------------------------------------------------- branding
 
 test('branding and bilingual language files are present and in parity', function (): void {
@@ -1312,7 +1539,7 @@ test('branding and bilingual language files are present and in parity', function
     foreach (['brand.tagline', 'brand.part_of', 'footer.ecosystem', 'pages.about_ecosystem_body'] as $key) {
         assertTrue(isset($en[$key]) && isset($ar[$key]), 'missing brand key ' . $key);
     }
-    foreach (['jobs.saved_searches', 'jobs.alert_title', 'notifications.type_job_alert', 'nav.saved_searches'] as $key) {
+    foreach (['jobs.saved_searches', 'jobs.alert_title', 'notifications.type_job_alert', 'nav.saved_searches', 'jobs.salary_min', 'jobs.since_7', 'jobs.sort_match'] as $key) {
         assertTrue(isset($en[$key]) && isset($ar[$key]), 'missing saved search key ' . $key);
     }
     assertContains('Code Elta6ur', (string) $en['brand.part_of']);

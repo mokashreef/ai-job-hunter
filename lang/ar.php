@@ -1141,8 +1141,17 @@ return [
 
     // ------------------------------------------------------ extra app labels
     'jobs.sort' => 'ترتيب حسب',
+    'jobs.sort_match' => 'الأفضل تطابقاً',
     'jobs.company_size' => 'حجم الشركة',
     'jobs.salary_period' => 'لكل :period',
+    'jobs.salary_min' => 'الحد الأدنى للراتب السنوي',
+    'jobs.salary_min_placeholder' => 'مثال: 30000',
+    'jobs.salary_min_value' => 'الراتب ≥ :amount',
+    'jobs.posted_within' => 'تاريخ النشر',
+    'jobs.since_any' => 'أي وقت',
+    'jobs.since_1' => 'آخر 24 ساعة',
+    'jobs.since_7' => 'آخر 7 أيام',
+    'jobs.since_30' => 'آخر 30 يوماً',
     'jobs.saved_searches' => 'عمليات البحث المحفوظة',
     'jobs.saved_searches_lead' => 'فلاتر البحث التي حفظتها. عند إضافة وظائف جديدة مطابقة يصلك تنبيه في الإشعارات وعلى البريد الإلكتروني عند تفعيله.',
     'jobs.search_name' => 'اسم البحث',

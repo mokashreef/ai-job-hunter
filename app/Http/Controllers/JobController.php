@@ -8,68 +8,71 @@ use App\Core\Request;
 use App\Core\Session;
 use App\Services\MatchService;
 use App\Services\ProfileService;
+use App\Support\JobSearchFilters;
+use App\Support\Salary;
 
 final class JobController extends Controller
 {
     public function index(Request $request): void
     {
-        $filters = [
-            'q' => trim((string) $request->input('q', '')),
-            'remote' => (string) $request->input('remote', ''),
-            'type' => (string) $request->input('type', ''),
-            'level' => (string) $request->input('level', ''),
-            'country' => strtoupper(trim((string) $request->input('country', ''))),
-            'source' => (string) $request->input('source', ''),
-            'sort' => (string) $request->input('sort', 'latest'),
-        ];
+        $filters = JobSearchFilters::normalize([
+            'q' => $request->input('q', ''),
+            'remote' => $request->input('remote', ''),
+            'type' => $request->input('type', ''),
+            'level' => $request->input('level', ''),
+            'country' => $request->input('country', ''),
+            'source' => $request->input('source', ''),
+            'sort' => $request->input('sort', 'latest'),
+            'salary_min' => $request->input('salary_min', ''),
+            'since' => $request->input('since', ''),
+        ]);
         $user = auth();
         $where = ["j.status = 'active'"];
         $params = [];
-        if ($filters['q'] !== '') {
-            $like = '%' . addcslashes(mb_substr($filters['q'], 0, 120), '%_\\') . '%';
-            $where[] = '(LOWER(j.title) LIKE ? OR LOWER(j.company) LIKE ? OR LOWER(j.description) LIKE ?)';
-            array_push($params, mb_strtolower($like), mb_strtolower($like), mb_strtolower($like));
-        }
-        if (in_array($filters['remote'], ['remote', 'hybrid', 'onsite'], true)) {
-            $where[] = 'j.is_remote = ?';
-            $params[] = $filters['remote'];
-        }
-        if ($filters['type'] !== '') {
-            $where[] = 'j.employment_type = ?';
-            $params[] = $filters['type'];
-        }
-        if (in_array($filters['level'], ['internship', 'entry', 'junior', 'mid', 'senior', 'lead', 'executive'], true)) {
-            $where[] = 'j.experience_level = ?';
-            $params[] = $filters['level'];
-        }
-        if ($filters['country'] !== '' && preg_match('/^[A-Z]{2}$/', $filters['country'])) {
-            $where[] = '(j.country = ? OR j.country IS NULL)';
-            $params[] = $filters['country'];
-        }
-        if ($filters['source'] !== '') {
-            $where[] = 's.slug = ?';
-            $params[] = $filters['source'];
+        foreach (JobSearchFilters::where($filters, $params) as $condition) {
+            $where[] = $condition;
         }
         $whereSql = implode(' AND ', $where);
 
+        $sort = $filters['sort'];
+        $joinSql = '';
+        $joinParams = [];
+        if ($sort === 'match') {
+            if ($user === null) {
+                $sort = 'latest';
+            } else {
+                $bundle = ProfileService::load((int) $user['id']);
+                if (ProfileService::hasMinimumProfile($bundle)) {
+                    MatchService::recomputeForUser((int) $user['id'], 300, false);
+                    $joinSql = ' LEFT JOIN job_match_results m ON m.job_id = j.id AND m.user_id = ?';
+                    $joinParams[] = (int) $user['id'];
+                } else {
+                    $sort = 'latest';
+                }
+            }
+        }
+        $filters['sort'] = $sort;
+
         $total = (int) Database::value(
-            'SELECT COUNT(*) FROM jobs j LEFT JOIN job_sources s ON s.id = j.source_id WHERE ' . $whereSql,
-            $params,
+            'SELECT COUNT(*) FROM jobs j LEFT JOIN job_sources s ON s.id = j.source_id' . $joinSql . ' WHERE ' . $whereSql,
+            array_merge($joinParams, $params),
             0
         );
         $page = max(1, (int) $request->input('page', 1));
         $pagination = $this->paginate($total, 15, $page);
-        $order = match ($filters['sort']) {
-            'salary' => 'COALESCE(j.salary_max, j.salary_min) DESC, j.id DESC',
+        $order = match ($sort) {
+            'salary' => Salary::annualSql('COALESCE(j.salary_max, j.salary_min)', 'j.salary_period') . ' DESC, j.id DESC',
+            'match' => '(m.score IS NULL) ASC, m.score DESC, COALESCE(j.published_at, j.collected_at) DESC, j.id DESC',
             default => 'COALESCE(j.published_at, j.collected_at) DESC, j.id DESC',
         };
         $jobs = Database::select(
             'SELECT j.*, s.name AS source_name, s.slug AS source_slug FROM jobs j'
             . ' LEFT JOIN job_sources s ON s.id = j.source_id'
+            . $joinSql
             . ' WHERE ' . $whereSql
             . ' ORDER BY ' . $order
             . ' LIMIT ' . $pagination['per_page'] . ' OFFSET ' . $pagination['offset'],
-            $params
+            array_merge($joinParams, $params)
         );
         [$jobs, $savedIds, $appStatuses] = $this->decorate($jobs, $user);
 
@@ -186,13 +189,23 @@ final class JobController extends Controller
             . ' LIMIT ' . $pagination['per_page'] . ' OFFSET ' . $pagination['offset'],
             $params
         );
+        $statuses = [];
+        if ($rows !== []) {
+            $ids = array_map(static fn (array $row): int => (int) $row['id'], $rows);
+            $placeholders = implode(',', array_fill(0, count($ids), '?'));
+            foreach (Database::select(
+                'SELECT job_id, status FROM applications WHERE user_id = ? AND job_id IN (' . $placeholders . ')',
+                [$userId, ...$ids]
+            ) as $appRow) {
+                $statuses[(int) $appRow['job_id']] = (string) $appRow['status'];
+            }
+        }
         $jobs = [];
         foreach ($rows as $row) {
             $row['match'] = MatchService::decode($row);
             $row['skills'] = json_list($row['required_skills'] ?? null);
             $row['tag_list'] = json_list($row['tags'] ?? null);
-            $app = Database::first('SELECT status FROM applications WHERE user_id = ? AND job_id = ?', [$userId, (int) $row['id']]);
-            $row['application_status'] = $app['status'] ?? null;
+            $row['application_status'] = $statuses[(int) $row['id']] ?? null;
             $jobs[] = $row;
         }
 

@@ -5,7 +5,7 @@ namespace App\Services;
 
 use App\Core\Database;
 use App\Core\Lang;
-use App\Support\JobTypes;
+use App\Support\JobSearchFilters;
 
 /**
  * Scans newly ingested jobs and notifies users whose saved searches match.
@@ -81,7 +81,7 @@ final class JobAlertService
                 if ($filter['created_at'] !== '' && $jobCreated !== '' && $jobCreated < $filter['created_at']) {
                     continue;
                 }
-                if (!self::matches($job, $filter['params'])) {
+                if (!JobSearchFilters::matches($job, $filter['params'])) {
                     continue;
                 }
                 $userMatches[$filter['user_id']][$filter['id']][] = $jobId;
@@ -127,57 +127,5 @@ final class JobAlertService
         }
 
         return ['notified' => $notified, 'matches' => $totalMatches];
-    }
-
-    private static function matches(array $job, array $filters): bool
-    {
-        $q = trim((string) ($filters['q'] ?? ''));
-        if ($q !== '') {
-            $needle = mb_strtolower($q);
-            $searchable = mb_strtolower(
-                (string) ($job['title'] ?? '') . ' '
-                . (string) ($job['company'] ?? '') . ' '
-                . (string) ($job['description'] ?? '')
-            );
-            if (!str_contains($searchable, $needle)) {
-                return false;
-            }
-        }
-
-        $remote = (string) ($filters['remote'] ?? '');
-        if (in_array($remote, ['remote', 'hybrid', 'onsite'], true)
-            && (string) ($job['is_remote'] ?? '') !== $remote) {
-            return false;
-        }
-
-        $type = (string) ($filters['type'] ?? '');
-        if ($type !== '' && (string) ($job['employment_type'] ?? '') !== $type) {
-            return false;
-        }
-
-        $level = (string) ($filters['level'] ?? '');
-        if ($level !== ''
-            && array_key_exists($level, JobTypes::levels())
-            && (string) ($job['experience_level'] ?? '') !== $level) {
-            return false;
-        }
-
-        $country = strtoupper(trim((string) ($filters['country'] ?? '')));
-        if ($country !== '' && preg_match('/^[A-Z]{2}$/', $country) === 1) {
-            $jobCountry = $job['country'] ?? null;
-            if ($jobCountry !== null && strtoupper((string) $jobCountry) !== $country) {
-                return false;
-            }
-        }
-
-        $source = (string) ($filters['source'] ?? '');
-        if ($source !== '') {
-            $slug = (string) ($job['source_slug'] ?? '');
-            if ($slug === '' || $slug !== $source) {
-                return false;
-            }
-        }
-
-        return true;
     }
 }
