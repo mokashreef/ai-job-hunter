@@ -209,6 +209,8 @@ CREATE TABLE job_sources (
     UNIQUE (slug)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE INDEX idx_sources_due ON job_sources (enabled, last_run_at);
+
 CREATE TABLE jobs (
     id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     external_id VARCHAR(190) NOT NULL,
@@ -255,6 +257,15 @@ CREATE INDEX idx_jobs_published ON jobs (published_at);
 CREATE INDEX idx_jobs_remote ON jobs (is_remote);
 CREATE INDEX idx_jobs_company ON jobs (company);
 CREATE INDEX idx_jobs_external ON jobs (source_id, external_id);
+CREATE INDEX idx_jobs_status_published ON jobs (status, published_at);
+CREATE INDEX idx_jobs_status_collected ON jobs (status, collected_at);
+CREATE INDEX idx_jobs_status_remote ON jobs (status, is_remote);
+CREATE INDEX idx_jobs_status_country ON jobs (status, country);
+CREATE INDEX idx_jobs_status_expires ON jobs (status, expires_at);
+CREATE INDEX idx_jobs_status_id ON jobs (status, id);
+CREATE INDEX idx_jobs_type ON jobs (employment_type);
+CREATE INDEX idx_jobs_level ON jobs (experience_level);
+CREATE INDEX idx_jobs_source_status ON jobs (source_id, status);
 
 CREATE TABLE job_skills (
     id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -284,6 +295,7 @@ CREATE TABLE job_match_results (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE INDEX idx_match_score ON job_match_results (user_id, score);
+CREATE INDEX idx_match_user_computed ON job_match_results (user_id, computed_at);
 
 CREATE TABLE job_filters (
     id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -294,6 +306,8 @@ CREATE TABLE job_filters (
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_job_filters_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX idx_job_filters_user ON job_filters (user_id, created_at);
 
 CREATE TABLE applications (
     id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -322,6 +336,7 @@ CREATE TABLE applications (
 
 CREATE INDEX idx_applications_status ON applications (user_id, status);
 CREATE INDEX idx_applications_follow ON applications (follow_up_at);
+CREATE INDEX idx_applications_user_updated ON applications (user_id, updated_at);
 
 CREATE TABLE application_documents (
     id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -440,6 +455,8 @@ CREATE TABLE notifications (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE INDEX idx_notifications_user_read ON notifications (user_id, read_at);
+CREATE INDEX idx_notifications_user_created ON notifications (user_id, created_at);
+CREATE INDEX idx_notifications_user_type ON notifications (user_id, type, created_at);
 
 CREATE TABLE cron_logs (
     id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -452,6 +469,7 @@ CREATE TABLE cron_logs (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE INDEX idx_cron_logs_task ON cron_logs (task, started_at);
+CREATE INDEX idx_cron_logs_status ON cron_logs (status, started_at);
 
 CREATE TABLE queue_jobs (
     id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,

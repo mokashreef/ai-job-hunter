@@ -1530,6 +1530,33 @@ test('job alerts respect salary and freshness filters', function () use ($makeJo
     assertSame('/jobs/' . $good, (string) $rows[0]['link'], 'alert links to the matching job');
 });
 
+// ------------------------------------------------------------- schema upgrades
+
+test('schema upgrade creates missing indexes and maintenance records version', function (): void {
+    $pdo = Database::connection();
+    assertSame(0, Schema::upgrade($pdo, 'sqlite'), 'upgrade is a no-op when schema is current');
+    Database::execute('DROP INDEX idx_jobs_status_published');
+    assertSame(1, Schema::upgrade($pdo, 'sqlite'), 'upgrade recreates a dropped index');
+    $exists = (int) Database::value(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_jobs_status_published'",
+        [],
+        0
+    );
+    assertSame(1, $exists, 'dropped index exists again');
+
+    \App\Services\SystemService::set('schema_version', Schema::VERSION - 1);
+    Database::execute('DROP INDEX idx_job_filters_user');
+    $result = \App\Services\CronRunner::run('maintenance');
+    assertTrue(($result['maintenance']['ok'] ?? false) === true, 'maintenance task ok');
+    assertSame(Schema::VERSION, (int) \App\Services\SystemService::get('schema_version', 0), 'schema version recorded');
+    $exists = (int) Database::value(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_job_filters_user'",
+        [],
+        0
+    );
+    assertSame(1, $exists, 'maintenance upgrade recreated the missing index');
+});
+
 // ----------------------------------------------------------------- branding
 
 test('branding and bilingual language files are present and in parity', function (): void {

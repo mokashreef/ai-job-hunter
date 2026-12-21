@@ -9,6 +9,7 @@ use App\Core\Logger;
 use App\Core\Mailer;
 use App\Core\Queue;
 use App\Core\RateLimiter;
+use App\Core\Schema;
 
 /**
  * Scheduled work for shared hosting: every task is short, locked against
@@ -315,6 +316,10 @@ final class CronRunner
     {
         $now = now();
         $processed = 0;
+        if ((int) SystemService::get('schema_version', 0) < Schema::VERSION) {
+            $processed += Schema::upgrade(Database::connection(), Database::driver());
+            SystemService::set('schema_version', Schema::VERSION);
+        }
         $processed += Database::execute(
             "UPDATE jobs SET status = 'expired', updated_at = ? WHERE status = 'active' AND expires_at IS NOT NULL AND expires_at < ?",
             [$now, $now]

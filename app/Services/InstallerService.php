@@ -162,6 +162,9 @@ final class InstallerService
                 Schema::run($pdo, 'mysql');
             }
             Schema::seed($pdo);
+            Schema::upgrade($pdo, $driver);
+            $version = $pdo->prepare('INSERT INTO system_settings (setting_key, value, updated_at) VALUES (?, ?, ?)');
+            $version->execute(['schema_version', (string) Schema::VERSION, gmdate('Y-m-d H:i:s')]);
             self::createAdmin($pdo, $adminName, $adminEmail, $adminPassword);
         } catch (\Throwable $e) {
             return ['ok' => false, 'error' => 'database_error: ' . $e->getMessage()];
