@@ -9,6 +9,43 @@ namespace App\Core;
  */
 final class Schema
 {
+    /** Bump when indexes or other additive schema objects change. */
+    public const VERSION = 2;
+
+    /** @var array<string,array<string,string[]>> table => index name => columns */
+    private const INDEXES = [
+        'job_sources' => [
+            'idx_sources_due' => ['enabled', 'last_run_at'],
+        ],
+        'jobs' => [
+            'idx_jobs_status_published' => ['status', 'published_at'],
+            'idx_jobs_status_collected' => ['status', 'collected_at'],
+            'idx_jobs_status_remote' => ['status', 'is_remote'],
+            'idx_jobs_status_country' => ['status', 'country'],
+            'idx_jobs_status_expires' => ['status', 'expires_at'],
+            'idx_jobs_status_id' => ['status', 'id'],
+            'idx_jobs_type' => ['employment_type'],
+            'idx_jobs_level' => ['experience_level'],
+            'idx_jobs_source_status' => ['source_id', 'status'],
+        ],
+        'job_match_results' => [
+            'idx_match_user_computed' => ['user_id', 'computed_at'],
+        ],
+        'job_filters' => [
+            'idx_job_filters_user' => ['user_id', 'created_at'],
+        ],
+        'applications' => [
+            'idx_applications_user_updated' => ['user_id', 'updated_at'],
+        ],
+        'notifications' => [
+            'idx_notifications_user_created' => ['user_id', 'created_at'],
+            'idx_notifications_user_type' => ['user_id', 'type', 'created_at'],
+        ],
+        'cron_logs' => [
+            'idx_cron_logs_status' => ['status', 'started_at'],
+        ],
+    ];
+
     public static function path(): string
     {
         return BASE_PATH . '/database/schema.mysql.sql';
@@ -79,6 +116,42 @@ final class Schema
         $sql = preg_replace('/\)\s*ENGINE\s*=\s*\w+\s*(?:DEFAULT\s+)?CHARSET\s*=\s*\w+\s*(?:COLLATE\s*=\s*\w+)?/i', ')', $sql) ?? $sql;
         $sql = preg_replace('/\s*ENGINE\s*=\s*\w+/i', '', $sql) ?? $sql;
         return $sql;
+    }
+
+    /**
+     * Add indexes introduced after an installation was created. Safe to run
+     * repeatedly: existing indexes are detected first for both SQLite and
+     * MySQL/MariaDB.
+     *
+     * @return int number of indexes created
+     */
+    public static function upgrade(\PDO $pdo, string $driver): int
+    {
+        $installed = [];
+        if ($driver === 'sqlite') {
+            $names = $pdo->query("SELECT name FROM sqlite_master WHERE type = 'index'")->fetchAll(\PDO::FETCH_COLUMN);
+        } else {
+            $names = $pdo->query(
+                'SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE()'
+            )->fetchAll(\PDO::FETCH_COLUMN);
+        }
+        foreach ($names as $name) {
+            $installed[strtolower((string) $name)] = true;
+        }
+
+        $created = 0;
+        foreach (self::INDEXES as $table => $indexes) {
+            foreach ($indexes as $name => $columns) {
+                if (isset($installed[strtolower($name)])) {
+                    continue;
+                }
+                $pdo->exec(
+                    'CREATE INDEX `' . $name . '` ON `' . $table . '` (' . implode(', ', $columns) . ')'
+                );
+                $created++;
+            }
+        }
+        return $created;
     }
 
     public static function migrateSqlite(\PDO $pdo): int
