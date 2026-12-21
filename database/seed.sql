@@ -6,7 +6,9 @@ INSERT INTO job_sources (slug, name, type, adapter, base_url, enabled, config_js
 ('himalayas', 'Himalayas', 'api', 'HimalayasAdapter', 'https://himalayas.app/jobs/api', 1, '{"limit":100}', 'never', CURRENT_TIMESTAMP),
 ('remoteok', 'Remote OK', 'api', 'RemoteOkAdapter', 'https://remoteok.com/api', 1, '{"limit":200,"attribution":"https://remoteok.com"}', 'never', CURRENT_TIMESTAMP),
 ('greenhouse', 'Greenhouse (public boards)', 'api', 'GreenhouseAdapter', 'https://boards-api.greenhouse.io/v1/boards', 1, '{"boards":["gitlab","figma","discord","airtable","stripe"]}', 'never', CURRENT_TIMESTAMP),
-('lever', 'Lever (public postings)', 'api', 'LeverAdapter', 'https://api.lever.co/v0/postings', 0, '{"companies":[]}', 'never', CURRENT_TIMESTAMP);
+('lever', 'Lever (public postings)', 'api', 'LeverAdapter', 'https://api.lever.co/v0/postings', 0, '{"companies":[]}', 'never', CURRENT_TIMESTAMP),
+('jobicy', 'Jobicy', 'api', 'JobicyAdapter', 'https://jobicy.com/api/v2/remote-jobs', 1, '{"count":50,"attribution":"https://jobicy.com"}', 'never', CURRENT_TIMESTAMP),
+('weworkremotely', 'We Work Remotely (RSS)', 'rss', 'RssAdapter', 'https://weworkremotely.com/remote-jobs.rss', 1, '{"url":"https://weworkremotely.com/remote-jobs.rss","limit":100,"attribution":"https://weworkremotely.com"}', 'never', CURRENT_TIMESTAMP);
 
 INSERT INTO ai_providers (slug, name, type, base_url, default_model, enabled, is_builtin, description, created_at) VALUES
 ('local', 'Local analysis engine', 'local', NULL, NULL, 1, 1, 'Deterministic, offline analysis. No data leaves your server. Always available.', CURRENT_TIMESTAMP),

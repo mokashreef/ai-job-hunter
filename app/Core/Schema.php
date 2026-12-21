@@ -10,7 +10,29 @@ namespace App\Core;
 final class Schema
 {
     /** Bump when indexes or other additive schema objects change. */
-    public const VERSION = 2;
+    public const VERSION = 3;
+
+    /** Built-in sources added after the original release; inserted on upgrade. */
+    private const LATE_SOURCES = [
+        [
+            'slug' => 'jobicy',
+            'name' => 'Jobicy',
+            'type' => 'api',
+            'adapter' => 'JobicyAdapter',
+            'base_url' => 'https://jobicy.com/api/v2/remote-jobs',
+            'enabled' => 1,
+            'config_json' => '{"count":50,"attribution":"https://jobicy.com"}',
+        ],
+        [
+            'slug' => 'weworkremotely',
+            'name' => 'We Work Remotely (RSS)',
+            'type' => 'rss',
+            'adapter' => 'RssAdapter',
+            'base_url' => 'https://weworkremotely.com/remote-jobs.rss',
+            'enabled' => 1,
+            'config_json' => '{"url":"https://weworkremotely.com/remote-jobs.rss","limit":100,"attribution":"https://weworkremotely.com"}',
+        ],
+    ];
 
     /** @var array<string,array<string,string[]>> table => index name => columns */
     private const INDEXES = [
@@ -150,6 +172,30 @@ final class Schema
                 );
                 $created++;
             }
+        }
+
+        $exists = $pdo->prepare('SELECT COUNT(*) FROM job_sources WHERE slug = ?');
+        $insert = $pdo->prepare(
+            'INSERT INTO job_sources (slug, name, type, adapter, base_url, enabled, config_json, last_status, created_at)'
+            . ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        foreach (self::LATE_SOURCES as $source) {
+            $exists->execute([$source['slug']]);
+            if ((int) $exists->fetchColumn() > 0) {
+                continue;
+            }
+            $insert->execute([
+                $source['slug'],
+                $source['name'],
+                $source['type'],
+                $source['adapter'],
+                $source['base_url'],
+                $source['enabled'],
+                $source['config_json'],
+                'never',
+                gmdate('Y-m-d H:i:s'),
+            ]);
+            $created++;
         }
         return $created;
     }
