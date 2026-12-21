@@ -1586,6 +1586,43 @@ test('job search filters validate input, annualize salaries and build consistent
     ], ['q' => 'php', 'since' => 7], $now), 'in-memory matcher rejects stale postings');
 });
 
+test('keyword search matches skills and tags in SQL and memory matching', function () use ($makeJob): void {
+    $skillJob = $makeJob([
+        'title' => 'SkillSearch Role',
+        'company' => 'Skill Co',
+        'required_skills' => json_encode(['Docker', 'Kubernetes']),
+        'tags' => '[]',
+    ]);
+    $tagJob = $makeJob([
+        'title' => 'TagSearch Role',
+        'company' => 'Tag Co',
+        'required_skills' => '[]',
+        'tags' => json_encode(['angular']),
+    ]);
+
+    $params = [];
+    $conditions = array_merge(["j.status = 'active'"], JobSearchFilters::where(['q' => 'kubernetes'], $params));
+    $rows = Database::select(
+        'SELECT j.id FROM jobs j WHERE ' . implode(' AND ', $conditions),
+        $params
+    );
+    assertSame([$skillJob], array_map(static fn (array $r): int => (int) $r['id'], $rows), 'SQL keyword search finds skill match');
+
+    $params = [];
+    $conditions = array_merge(["j.status = 'active'"], JobSearchFilters::where(['q' => 'angular'], $params));
+    $rows = Database::select(
+        'SELECT j.id FROM jobs j WHERE ' . implode(' AND ', $conditions),
+        $params
+    );
+    assertSame([$tagJob], array_map(static fn (array $r): int => (int) $r['id'], $rows), 'SQL keyword search finds tag match');
+
+    $skillRow = Database::first('SELECT * FROM jobs WHERE id = ?', [$skillJob]) ?? [];
+    assertTrue(JobSearchFilters::matches($skillRow, ['q' => 'docker']), 'memory match on skill');
+    assertFalse(JobSearchFilters::matches($skillRow, ['q' => 'angular']), 'memory no match for unrelated keyword');
+    $tagRow = Database::first('SELECT * FROM jobs WHERE id = ?', [$tagJob]) ?? [];
+    assertTrue(JobSearchFilters::matches($tagRow, ['q' => 'angular']), 'memory match on tag');
+});
+
 test('job alerts respect salary and freshness filters', function () use ($makeJob, $userId): void {
     Database::execute('DELETE FROM job_filters');
     Database::execute("DELETE FROM system_settings WHERE setting_key = 'last_job_alert_id'");
