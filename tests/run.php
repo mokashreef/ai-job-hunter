@@ -40,6 +40,7 @@ use App\Services\ResumeParser;
 use App\Services\SourceRegistry;
 use App\Support\Countries;
 use App\Support\Csv;
+use App\Support\FollowUpFilter;
 use App\Support\HiddenJobs;
 use App\Support\Ical;
 use App\Support\JobFeed;
@@ -1095,6 +1096,46 @@ test('queue retries every failed job back onto its queue', function (): void {
     assertTrue($mail !== null, 'queue name should be preserved');
     assertSame('{"n":2}', (string) $mail['payload']);
     Database::delete('queue_jobs', 'type = ?', [$type]);
+});
+
+test('application follow-up filters separate due, upcoming and unscheduled rows', function () use ($makeJob, $makeApplication, $userId): void {
+    assertSame('due', FollowUpFilter::normalize(' DUE '));
+    assertSame('none', FollowUpFilter::normalize('none'));
+    assertSame('', FollowUpFilter::normalize('bogus'));
+    assertSame(null, FollowUpFilter::condition('all', '2026-06-15'));
+
+    $today = '2026-06-15';
+    $dueJob = $makeJob();
+    $upcomingJob = $makeJob();
+    $noneJob = $makeJob();
+    $rejectedJob = $makeJob();
+    $dueId = $makeApplication($dueJob, ['follow_up_at' => '2026-06-14']);
+    $upcomingId = $makeApplication($upcomingJob, ['follow_up_at' => '2026-06-20']);
+    $noneId = $makeApplication($noneJob);
+    $rejectedId = $makeApplication($rejectedJob, ['follow_up_at' => '2026-06-10', 'status' => 'rejected']);
+
+    $matching = static function (string $filter, string $today) use ($userId): array {
+        $condition = FollowUpFilter::condition($filter, $today);
+        assertTrue($condition !== null, 'condition should exist');
+        $rows = Database::select(
+            'SELECT a.id FROM applications a WHERE a.user_id = ? AND ' . $condition[0] . ' ORDER BY a.id ASC',
+            array_merge([$userId], $condition[1])
+        );
+        return array_map(static fn (array $row): int => (int) $row['id'], $rows);
+    };
+
+    $due = $matching('due', $today);
+    assertTrue(in_array($dueId, $due, true), 'due follow-up should be listed');
+    assertFalse(in_array($rejectedId, $due, true), 'rejected applications are not due');
+    $upcoming = $matching('upcoming', $today);
+    assertTrue(in_array($upcomingId, $upcoming, true), 'future follow-up should be upcoming');
+    $none = $matching('none', $today);
+    assertTrue(in_array($noneId, $none, true), 'application without a date should be listed');
+    assertFalse(in_array($dueId, $none, true), 'dated application should not be unset');
+
+    foreach ([$dueId, $upcomingId, $noneId, $rejectedId] as $appId) {
+        Database::delete('applications', 'id = ?', [$appId]);
+    }
 });
 
 test('audit entries retain entity metadata for CSV exports', function (): void {

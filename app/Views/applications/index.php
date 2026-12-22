@@ -16,6 +16,7 @@
         $exportQuery = http_build_query(array_filter([
             'status' => (string) ($filters['status'] ?? ''),
             'q' => (string) ($filters['q'] ?? ''),
+            'follow_up' => (string) ($filters['follow_up'] ?? ''),
         ], static fn (string $value): bool => $value !== ''));
         ?>
         <a class="btn btn--outline btn--sm" href="<?= e(url('applications/export' . ($exportQuery !== '' ? '?' . $exportQuery : ''))) ?>"><?= e(__('applications.export')) ?></a>
@@ -41,6 +42,15 @@
         <div class="field field--grow">
             <label class="sr-only" for="q"><?= e(__('common.search')) ?></label>
             <input id="q" name="q" type="search" value="<?= e((string) $filters['q']) ?>" placeholder="<?= e(__('applications.search_placeholder')) ?>">
+        </div>
+        <div class="field">
+            <label class="sr-only" for="follow_up"><?= e(__('applications.filter_follow_up')) ?></label>
+            <select id="follow_up" name="follow_up">
+                <option value=""><?= e(__('applications.follow_up_filter_all')) ?></option>
+                <option value="due" <?= ($filters['follow_up'] ?? '') === 'due' ? 'selected' : '' ?>><?= e(__('applications.follow_up_filter_due')) ?></option>
+                <option value="upcoming" <?= ($filters['follow_up'] ?? '') === 'upcoming' ? 'selected' : '' ?>><?= e(__('applications.follow_up_filter_upcoming')) ?></option>
+                <option value="none" <?= ($filters['follow_up'] ?? '') === 'none' ? 'selected' : '' ?>><?= e(__('applications.follow_up_filter_none')) ?></option>
+            </select>
         </div>
         <?php if ($filters['status'] !== ''): ?><input type="hidden" name="status" value="<?= e((string) $filters['status']) ?>"><?php endif; ?>
         <div class="field field--actions">
