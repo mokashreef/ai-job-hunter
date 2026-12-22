@@ -10,6 +10,7 @@ use App\Services\ApplicationService;
 use App\Services\MatchService;
 use App\Services\ProfileService;
 use App\Support\Csv;
+use App\Support\FollowUpFilter;
 use App\Support\Ical;
 
 final class ApplicationController extends Controller
@@ -19,7 +20,7 @@ final class ApplicationController extends Controller
     public function index(Request $request): void
     {
         $userId = $this->userId();
-        [$whereSql, $params, $status, $q] = $this->filterQuery($request, $userId);
+        [$whereSql, $params, $status, $q, $followUp] = $this->filterQuery($request, $userId);
         $total = (int) Database::value(
             'SELECT COUNT(*) FROM applications a JOIN jobs j ON j.id = a.job_id WHERE ' . $whereSql,
             $params,
@@ -46,18 +47,19 @@ final class ApplicationController extends Controller
             'counts' => $counts,
             'total' => $total,
             'pagination' => $pagination,
-            'filters' => ['status' => $status, 'q' => $q],
+            'filters' => ['status' => $status, 'q' => $q, 'follow_up' => $followUp],
             'statuses' => ApplicationService::statuses(),
         ], 'layouts/app');
     }
 
     /**
-     * @return array{0:string,1:array<int,string>,2:string,3:string}
+     * @return array{0:string,1:array<int,string>,2:string,3:string,4:string}
      */
     private function filterQuery(Request $request, int $userId): array
     {
         $status = (string) $request->input('status', '');
         $q = trim((string) $request->input('q', ''));
+        $followUp = FollowUpFilter::normalize((string) $request->input('follow_up', ''));
         $where = ['a.user_id = ?'];
         $params = [$userId];
         if ($status !== '' && array_key_exists($status, ApplicationService::statuses())) {
@@ -69,7 +71,12 @@ final class ApplicationController extends Controller
             $where[] = '(LOWER(j.title) LIKE ? OR LOWER(j.company) LIKE ?)';
             array_push($params, mb_strtolower($like), mb_strtolower($like));
         }
-        return [implode(' AND ', $where), $params, $status, $q];
+        $followCondition = FollowUpFilter::condition($followUp, gmdate('Y-m-d'));
+        if ($followCondition !== null) {
+            $where[] = $followCondition[0];
+            array_push($params, ...$followCondition[1]);
+        }
+        return [implode(' AND ', $where), $params, $status, $q, $followUp];
     }
 
     public function export(Request $request): never
