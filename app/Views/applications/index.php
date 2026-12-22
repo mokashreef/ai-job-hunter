@@ -11,7 +11,16 @@
         <h2 class="page-head__title"><?= e(__('applications.title')) ?></h2>
         <p class="page-head__lead"><?= e(__('applications.lead')) ?></p>
     </div>
-    <a class="btn btn--primary btn--sm" href="<?= e(url('jobs')) ?>"><?= e(__('dashboard.browse_jobs')) ?></a>
+    <div class="page-head__actions">
+        <?php
+        $exportQuery = http_build_query(array_filter([
+            'status' => (string) ($filters['status'] ?? ''),
+            'q' => (string) ($filters['q'] ?? ''),
+        ], static fn (string $value): bool => $value !== ''));
+        ?>
+        <a class="btn btn--outline btn--sm" href="<?= e(url('applications/export' . ($exportQuery !== '' ? '?' . $exportQuery : ''))) ?>"><?= e(__('applications.export')) ?></a>
+        <a class="btn btn--primary btn--sm" href="<?= e(url('jobs')) ?>"><?= e(__('dashboard.browse_jobs')) ?></a>
+    </div>
 </div>
 
 <div class="tab-scroll" role="tablist" aria-label="<?= e(__('applications.filter_status')) ?>">
