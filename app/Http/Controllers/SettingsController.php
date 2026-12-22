@@ -30,6 +30,7 @@ final class SettingsController extends Controller
             'SELECT * FROM user_sessions WHERE user_id = ? ORDER BY last_seen_at DESC LIMIT 20',
             [$userId]
         );
+        $currentSessionHash = Auth::sessionHash();
         $this->view('settings/index', [
             'title' => __('settings.title'),
             'user' => $user,
@@ -38,6 +39,7 @@ final class SettingsController extends Controller
             'providers' => AiManager::providers(),
             'autoApply' => AccountService::autoApplySettings($userId),
             'sessions' => $sessions,
+            'currentSessionHash' => $currentSessionHash,
             'timezones' => \DateTimeZone::listIdentifiers(),
             'mailDev' => Mailer::devMode(),
             'aiCloud' => AiManager::isCloudEnabled($userId),
@@ -222,6 +224,16 @@ final class SettingsController extends Controller
     {
         Auth::revokeOtherSessions($this->userId());
         $this->success(__('settings.sessions_revoked'), '/settings#security');
+    }
+
+    public function revokeSession(Request $request, string $id): never
+    {
+        $userId = $this->userId();
+        if (!Auth::revokeSession($userId, (int) $id)) {
+            $this->fail(__('settings.session_not_found'), '/settings#sessions');
+        }
+        Audit::log($userId, 'account.session_revoked', 'user', $userId, ['session_id' => (int) $id]);
+        $this->success(__('settings.session_revoked'), '/settings#sessions');
     }
 
     public function export(): never
