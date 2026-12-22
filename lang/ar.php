@@ -974,6 +974,8 @@ return [
     'admin.payload' => 'الحمولة',
     'admin.audit_note' => 'تُسجل إجراءات الدخول والطلبات والإدارة وإعدادات الذكاء. لا تُكتب القيم الحساسة.',
     'admin.entity' => 'الكيان',
+    'admin.entity_id' => 'معرّف الكيان',
+    'admin.export_csv' => 'تصدير CSV',
     'admin.action' => 'الإجراء',
     'admin.ip' => 'IP',
     'admin.when' => 'متى',

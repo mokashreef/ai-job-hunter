@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 require dirname(__DIR__) . '/app/bootstrap.php';
 
+use App\Core\Audit;
 use App\Core\Config;
 use App\Core\Csrf;
 use App\Core\Database;
@@ -1062,6 +1063,28 @@ test('queue reserve, complete and stale recovery behave atomically', function ()
     assertSame(2, (int) $second['attempts']);
     Queue::complete($id);
     assertSame(0, Queue::size());
+});
+
+test('audit entries retain entity metadata for CSV exports', function (): void {
+    Audit::log(1, 'admin.audit_export_probe', 'job', 42, ['query' => '=HYPERLINK("http://evil")']);
+    $row = Database::first('SELECT * FROM audit_logs WHERE action = ? ORDER BY id DESC LIMIT 1', ['admin.audit_export_probe']);
+    assertTrue($row !== null, 'audit entry should be written');
+    assertSame('job', (string) $row['entity']);
+    assertSame('42', (string) $row['entity_id']);
+    $line = Csv::row([
+        (string) $row['created_at'],
+        (string) $row['action'],
+        (string) $row['entity'],
+        (string) $row['entity_id'],
+        '=cmd',
+        (string) ($row['ip'] ?? ''),
+        (string) ($row['meta_json'] ?? ''),
+    ]);
+    $parsed = str_getcsv(trim($line), ',', '"', '');
+    assertSame('admin.audit_export_probe', $parsed[1]);
+    assertSame("'=cmd", $parsed[4]);
+    assertTrue(str_contains($parsed[6], '=HYPERLINK'), 'metadata should be preserved');
+    Database::delete('audit_logs', 'action = ?', ['admin.audit_export_probe']);
 });
 
 test('theme preference normalizes and resolves system mode', function (): void {

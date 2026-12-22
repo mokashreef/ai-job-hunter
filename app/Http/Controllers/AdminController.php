@@ -12,6 +12,7 @@ use App\Core\Validator;
 use App\Services\CronRunner;
 use App\Services\JobIngestionService;
 use App\Services\SystemService;
+use App\Support\Csv;
 
 final class AdminController extends Controller
 {
@@ -335,15 +336,7 @@ final class AdminController extends Controller
 
     public function auditLog(Request $request): void
     {
-        $q = trim((string) $request->input('q', ''));
-        $where = ['1=1'];
-        $params = [];
-        if ($q !== '') {
-            $like = '%' . addcslashes(mb_substr($q, 0, 120), '%_\\') . '%';
-            $where[] = '(LOWER(a.action) LIKE ? OR LOWER(a.entity) LIKE ? OR LOWER(u.email) LIKE ?)';
-            array_push($params, mb_strtolower($like), mb_strtolower($like), mb_strtolower($like));
-        }
-        $whereSql = implode(' AND ', $where);
+        [$whereSql, $params, $q] = $this->auditFilters($request);
         $total = (int) Database::value('SELECT COUNT(*) FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id WHERE ' . $whereSql, $params, 0);
         $pagination = $this->paginate($total, 40, max(1, (int) $request->input('page', 1)));
         $logs = Database::select(
@@ -357,6 +350,63 @@ final class AdminController extends Controller
             'pagination' => $pagination,
             'q' => $q,
         ], 'layouts/admin');
+    }
+
+    /** @return array{0:string,1:array<int,string>,2:string} */
+    private function auditFilters(Request $request): array
+    {
+        $q = trim((string) $request->input('q', ''));
+        $where = ['1=1'];
+        $params = [];
+        if ($q !== '') {
+            $like = '%' . addcslashes(mb_substr($q, 0, 120), '%_\\') . '%';
+            $where[] = '(LOWER(a.action) LIKE ? OR LOWER(a.entity) LIKE ? OR LOWER(u.email) LIKE ?)';
+            array_push($params, mb_strtolower($like), mb_strtolower($like), mb_strtolower($like));
+        }
+        return [implode(' AND ', $where), $params, $q];
+    }
+
+    public function exportAudit(Request $request): never
+    {
+        $limit = 5000;
+        [$whereSql, $params, $q] = $this->auditFilters($request);
+        $logs = Database::select(
+            'SELECT a.*, u.email FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id'
+            . ' WHERE ' . $whereSql . ' ORDER BY a.id DESC LIMIT ' . $limit,
+            $params
+        );
+
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="audit-log-' . gmdate('Y-m-d') . '.csv"');
+        header('Cache-Control: private, no-store');
+        header('X-Content-Type-Options: nosniff');
+
+        echo Csv::BOM;
+        echo Csv::row([
+            __('admin.when'),
+            __('admin.action'),
+            __('admin.entity'),
+            __('admin.entity_id'),
+            __('common.email'),
+            __('admin.ip'),
+            __('admin.meta'),
+        ]);
+        foreach ($logs as $log) {
+            echo Csv::row([
+                (string) ($log['created_at'] ?? ''),
+                (string) ($log['action'] ?? ''),
+                (string) ($log['entity'] ?? ''),
+                (string) ($log['entity_id'] ?? ''),
+                (string) ($log['email'] ?? ''),
+                (string) ($log['ip'] ?? ''),
+                (string) ($log['meta_json'] ?? ''),
+            ]);
+        }
+        Audit::log($this->userId(), 'admin.audit_exported', 'audit_log', null, [
+            'count' => count($logs),
+            'query' => mb_substr($q, 0, 120),
+        ]);
+        exit;
     }
 
     public function ai(): void
