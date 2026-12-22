@@ -203,4 +203,5 @@ $router->group(['prefix' => '/admin', 'middleware' => ['installed', 'admin']], s
     $router->post('/ai/{id}/toggle', [AdminController::class, 'toggleProvider']);
     $router->get('/queue', [AdminController::class, 'queue']);
     $router->post('/queue/retry-failed/{id}', [AdminController::class, 'retryFailed']);
+    $router->post('/queue/retry-all', [AdminController::class, 'retryAllFailed']);
 });

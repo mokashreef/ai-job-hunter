@@ -1065,6 +1065,38 @@ test('queue reserve, complete and stale recovery behave atomically', function ()
     assertSame(0, Queue::size());
 });
 
+test('queue retries every failed job back onto its queue', function (): void {
+    $type = 'test.retry_all_probe';
+    Database::delete('failed_jobs', 'type = ?', [$type]);
+    $first = Database::insert('failed_jobs', [
+        'queue' => Queue::DEFAULT,
+        'type' => $type,
+        'payload' => json_encode(['n' => 1]),
+        'error' => 'boom',
+        'attempts' => 3,
+        'failed_at' => now(),
+        'created_at' => now(),
+    ]);
+    $second = Database::insert('failed_jobs', [
+        'queue' => 'mail',
+        'type' => $type,
+        'payload' => json_encode(['n' => 2]),
+        'error' => 'boom',
+        'attempts' => 3,
+        'failed_at' => now(),
+        'created_at' => now(),
+    ]);
+    assertGreater(0, count(Database::select('SELECT id FROM failed_jobs WHERE type = ?', [$type])));
+    $retried = Queue::retryFailed();
+    assertTrue($retried >= 2, 'both failed jobs should be retried');
+    assertSame(0, Database::count('failed_jobs', 'type = ?', [$type]));
+    assertSame(2, Database::count('queue_jobs', 'type = ?', [$type]));
+    $mail = Database::first('SELECT * FROM queue_jobs WHERE type = ? AND queue = ?', [$type, 'mail']);
+    assertTrue($mail !== null, 'queue name should be preserved');
+    assertSame('{"n":2}', (string) $mail['payload']);
+    Database::delete('queue_jobs', 'type = ?', [$type]);
+});
+
 test('audit entries retain entity metadata for CSV exports', function (): void {
     Audit::log(1, 'admin.audit_export_probe', 'job', 42, ['query' => '=HYPERLINK("http://evil")']);
     $row = Database::first('SELECT * FROM audit_logs WHERE action = ? ORDER BY id DESC LIMIT 1', ['admin.audit_export_probe']);
