@@ -3,6 +3,23 @@
 /** @var array $pagination */
 /** @var int $unread */
 /** @var int $readCount */
+/** @var string $filterStatus */
+/** @var string $filterType */
+/** @var int $total */
+/** @var int $allTotal */
+/** @var array<int,string> $types */
+$filterStatus = $filterStatus ?? 'all';
+$filterType = $filterType ?? '';
+$notifUrl = static function (string $status, string $type): string {
+    $query = [];
+    if ($status === 'unread') {
+        $query['filter'] = 'unread';
+    }
+    if ($type !== '') {
+        $query['type'] = $type;
+    }
+    return url('notifications' . ($query !== [] ? '?' . http_build_query($query) : ''));
+};
 ?>
 <div class="page-head">
     <div>
@@ -25,11 +42,29 @@
     </div>
 </div>
 
+<div class="tab-scroll" role="tablist" aria-label="<?= e(__('notifications.filter_label')) ?>">
+    <a class="tab <?= $filterStatus === 'all' && $filterType === '' ? 'is-active' : '' ?>" href="<?= e($notifUrl('all', '')) ?>">
+        <?= e(__('common.all')) ?> <span class="badge"><?= number_format((int) ($allTotal ?? 0)) ?></span>
+    </a>
+    <a class="tab <?= $filterStatus === 'unread' && $filterType === '' ? 'is-active' : '' ?>" href="<?= e($notifUrl('unread', '')) ?>">
+        <?= e(__('notifications.filter_unread')) ?> <span class="badge"><?= number_format((int) $unread) ?></span>
+    </a>
+    <?php foreach ($types ?? [] as $type): ?>
+        <a class="tab <?= $filterType === $type ? 'is-active' : '' ?>" href="<?= e($notifUrl($filterStatus, $filterType === $type ? '' : $type)) ?>">
+            <?= e(__('notifications.type_' . $type)) ?>
+        </a>
+    <?php endforeach; ?>
+</div>
+
 <?php if ($notifications === []): ?>
     <div class="empty-state">
         <p class="empty-state__icon" aria-hidden="true">◔</p>
-        <h3><?= e(__('notifications.empty')) ?></h3>
-        <a class="btn btn--outline" href="<?= e(url('dashboard')) ?>"><?= e(__('nav.dashboard')) ?></a>
+        <h3><?= e(($filterStatus === 'unread' || $filterType !== '') ? __('notifications.no_matches') : __('notifications.empty')) ?></h3>
+        <?php if ($filterStatus === 'unread' || $filterType !== ''): ?>
+            <a class="btn btn--outline" href="<?= e(url('notifications')) ?>"><?= e(__('notifications.clear_filters')) ?></a>
+        <?php else: ?>
+            <a class="btn btn--outline" href="<?= e(url('dashboard')) ?>"><?= e(__('nav.dashboard')) ?></a>
+        <?php endif; ?>
     </div>
 <?php else: ?>
     <section class="card card--flush">

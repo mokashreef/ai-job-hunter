@@ -6,26 +6,38 @@ namespace App\Http\Controllers;
 use App\Core\Database;
 use App\Core\Request;
 use App\Services\NotificationService;
+use App\Support\NotificationFilter;
 
 final class NotificationController extends Controller
 {
     public function index(Request $request): void
     {
         $userId = $this->userId();
+        $status = NotificationFilter::normalizeStatus((string) $request->input('filter', ''));
+        $type = NotificationFilter::normalizeType((string) $request->input('type', ''));
         $unread = NotificationService::unreadCount($userId);
-        $total = Database::count('notifications', 'user_id = ?', [$userId]);
+        $allTotal = Database::count('notifications', 'user_id = ?', [$userId]);
+        $total = NotificationService::countForUser($userId, $status, $type);
         $pagination = $this->paginate($total, 25, max(1, (int) $request->input('page', 1)));
-        $rows = Database::select(
-            'SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ' . $pagination['per_page'] . ' OFFSET ' . $pagination['offset'],
-            [$userId]
+        $rows = NotificationService::listForUser(
+            $userId,
+            $status,
+            $type,
+            (int) $pagination['per_page'],
+            (int) $pagination['offset']
         );
-        $readCount = max(0, $total - $unread);
+        $readCount = max(0, $allTotal - $unread);
         $this->view('notifications/index', [
             'title' => __('notifications.title'),
             'notifications' => $rows,
             'pagination' => $pagination,
             'unread' => $unread,
             'readCount' => $readCount,
+            'filterStatus' => $status,
+            'filterType' => $type,
+            'total' => $total,
+            'allTotal' => $allTotal,
+            'types' => NotificationFilter::TYPES,
         ], 'layouts/app');
     }
 

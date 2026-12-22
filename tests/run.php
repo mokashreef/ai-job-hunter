@@ -48,6 +48,7 @@ use App\Support\JobPostingSchema;
 use App\Support\JobSearchFilters;
 use App\Support\JobTypes;
 use App\Support\JobRelated;
+use App\Support\NotificationFilter;
 use App\Support\Salary;
 use App\Support\Skills;
 use App\Support\Theme;
@@ -1152,6 +1153,41 @@ test('application follow-up filters separate due, upcoming and unscheduled rows'
 
     foreach ([$dueId, $upcomingId, $noneId, $rejectedId] as $appId) {
         Database::delete('applications', 'id = ?', [$appId]);
+    }
+});
+
+test('notification filters list unread items and single types', function (): void {
+    $uid = Database::insert('users', [
+        'name' => 'Notif Filter',
+        'email' => 'notif-filter@example.test',
+        'password_hash' => password_hash('Passw0rd!2026', PASSWORD_DEFAULT),
+        'role' => 'user',
+        'status' => 'active',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+    try {
+        $matchUnread = NotificationService::notify($uid, 'match', 'Match A');
+        $matchRead = NotificationService::notify($uid, 'match', 'Match B');
+        $system = NotificationService::notify($uid, 'system', 'System note');
+        NotificationService::markRead($uid, $matchRead);
+        assertSame('unread', NotificationFilter::normalizeStatus('UNREAD'));
+        assertSame('all', NotificationFilter::normalizeStatus('bogus'));
+        assertSame('job_alert', NotificationFilter::normalizeType('job_alert'));
+        assertSame('', NotificationFilter::normalizeType('nope'));
+        assertSame(3, NotificationService::countForUser($uid));
+        assertSame(2, NotificationService::countForUser($uid, 'unread'));
+        assertSame(1, NotificationService::countForUser($uid, 'unread', 'match'));
+        assertSame(2, NotificationService::countForUser($uid, 'all', 'match'));
+        $unreadMatch = NotificationService::listForUser($uid, 'unread', 'match');
+        assertSame(1, count($unreadMatch));
+        assertSame($matchUnread, (int) $unreadMatch[0]['id']);
+        $systemRows = NotificationService::listForUser($uid, 'all', 'system');
+        assertSame(1, count($systemRows));
+        assertSame($system, (int) $systemRows[0]['id']);
+    } finally {
+        Database::delete('notifications', 'user_id = ?', [$uid]);
+        Database::delete('users', 'id = ?', [$uid]);
     }
 });
 
