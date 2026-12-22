@@ -12,6 +12,7 @@ final class NotificationController extends Controller
     public function index(Request $request): void
     {
         $userId = $this->userId();
+        $unread = NotificationService::unreadCount($userId);
         $total = Database::count('notifications', 'user_id = ?', [$userId]);
         $pagination = $this->paginate($total, 25, max(1, (int) $request->input('page', 1)));
         $rows = Database::select(
