@@ -1000,6 +1000,8 @@ return [
     'admin.payload' => 'Payload',
     'admin.audit_note' => 'Authentication, application, admin and AI setting actions are recorded. Sensitive values are never written.',
     'admin.entity' => 'Entity',
+    'admin.entity_id' => 'Entity ID',
+    'admin.export_csv' => 'Export CSV',
     'admin.action' => 'Action',
     'admin.ip' => 'IP',
     'admin.when' => 'When',

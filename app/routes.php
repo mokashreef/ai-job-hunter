@@ -198,6 +198,7 @@ $router->group(['prefix' => '/admin', 'middleware' => ['installed', 'admin']], s
     $router->get('/settings', [AdminController::class, 'settings']);
     $router->post('/settings', [AdminController::class, 'updateSettings']);
     $router->get('/audit', [AdminController::class, 'auditLog']);
+    $router->get('/audit/export', [AdminController::class, 'exportAudit']);
     $router->get('/ai', [AdminController::class, 'ai']);
     $router->post('/ai/{id}/toggle', [AdminController::class, 'toggleProvider']);
     $router->get('/queue', [AdminController::class, 'queue']);

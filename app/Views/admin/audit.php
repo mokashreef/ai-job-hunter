@@ -8,6 +8,10 @@
         <h2 class="page-head__title"><?= e(__('admin.audit')) ?></h2>
         <p class="page-head__lead"><?= e(__('admin.audit_note')) ?></p>
     </div>
+    <div class="page-head__actions">
+        <?php $exportQs = $q !== '' ? '?q=' . rawurlencode($q) : ''; ?>
+        <a class="btn btn--outline btn--sm" href="<?= e(url('admin/audit/export') . $exportQs) ?>"><?= e(__('admin.export_csv')) ?></a>
+    </div>
 </div>
 
 <form class="filter-bar filter-bar--compact" method="get" action="<?= e(url('admin/audit')) ?>">
