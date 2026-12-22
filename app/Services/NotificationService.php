@@ -5,6 +5,7 @@ namespace App\Services;
 
 use App\Core\Database;
 use App\Core\Mailer;
+use App\Support\NotificationFilter;
 
 final class NotificationService
 {
@@ -58,6 +59,23 @@ final class NotificationService
     public static function unreadCount(int $userId): int
     {
         return Database::count('notifications', 'user_id = ? AND read_at IS NULL', [$userId]);
+    }
+
+    /** @return array<int,array<string,mixed>> */
+    public static function listForUser(int $userId, string $status = 'all', string $type = '', int $limit = 25, int $offset = 0): array
+    {
+        [$where, $params] = NotificationFilter::where($userId, $status, $type);
+        return Database::select(
+            'SELECT * FROM notifications WHERE ' . $where . ' ORDER BY created_at DESC, id DESC LIMIT '
+            . max(1, $limit) . ' OFFSET ' . max(0, $offset),
+            $params
+        );
+    }
+
+    public static function countForUser(int $userId, string $status = 'all', string $type = ''): int
+    {
+        [$where, $params] = NotificationFilter::where($userId, $status, $type);
+        return Database::count('notifications', $where, $params);
     }
 
     /** @return array<int,array<string,mixed>> */
