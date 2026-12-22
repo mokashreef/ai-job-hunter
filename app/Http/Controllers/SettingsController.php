@@ -107,10 +107,7 @@ final class SettingsController extends Controller
     {
         $userId = $this->userId();
         $locale = (string) $request->input('locale', 'en') === 'ar' ? 'ar' : 'en';
-        $theme = (string) $request->input('theme', 'light');
-        if (!in_array($theme, ['light', 'dark'], true)) {
-            $theme = 'light';
-        }
+        $theme = \App\Support\Theme::normalize((string) $request->input('theme', 'light'));
         $timezone = (string) $request->input('timezone', 'UTC');
         if (!in_array($timezone, \DateTimeZone::listIdentifiers(), true)) {
             $timezone = 'UTC';

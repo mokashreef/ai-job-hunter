@@ -15,7 +15,7 @@ $pageTitle = isset($title) && $title !== '' ? $title . ' · ' . $siteName : $sit
     <?= csrf_meta() ?>
     <link rel="icon" href="<?= e(asset('img/favicon.svg')) ?>" type="image/svg+xml">
     <link rel="stylesheet" href="<?= e(asset('css/app.css')) ?>">
-    <script>(function(){try{var t=localStorage.getItem('aiih-theme');if(t==='dark'||t==='light'){document.documentElement.setAttribute('data-theme',t);}}catch(e){}})();</script>
+    <script>(function(){try{var p=document.documentElement.getAttribute('data-theme')||'light';if(p==='system'){p=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';}if(p==='dark'||p==='light'){document.documentElement.setAttribute('data-theme',p);}}catch(e){}})();</script>
 </head>
 <body class="auth-page">
 <a class="skip-link" href="#main"><?= e(__('a11y.skip_to_content')) ?></a>
