@@ -1665,6 +1665,13 @@ test('related jobs include shared skills plus same category or company', functio
     assertSame([], $related2, 'unrelated job has no related rows');
 });
 
+test('saved search names are normalized consistently', function (): void {
+    assertSame('Remote PHP', JobSearchFilters::cleanName("  Remote \x00  PHP  "));
+    assertSame('My search', JobSearchFilters::cleanName('   ', 'My search'));
+    assertSame('', JobSearchFilters::cleanName(null));
+    assertSame(120, mb_strlen(JobSearchFilters::cleanName(str_repeat('a', 150))));
+});
+
 test('job alerts respect salary and freshness filters', function () use ($makeJob, $userId): void {
     Database::execute('DELETE FROM job_filters');
     Database::execute("DELETE FROM system_settings WHERE setting_key = 'last_job_alert_id'");

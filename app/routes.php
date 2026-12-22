@@ -139,6 +139,7 @@ $router->group(['middleware' => ['installed', 'auth']], static function (Router 
     // Saved searches
     $router->get('/saved-searches', [JobFilterController::class, 'index']);
     $router->post('/saved-searches', [JobFilterController::class, 'store']);
+    $router->post('/saved-searches/{id}/rename', [JobFilterController::class, 'rename']);
     $router->post('/saved-searches/{id}/delete', [JobFilterController::class, 'delete']);
 
     // Applications
