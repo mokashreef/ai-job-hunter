@@ -14,13 +14,60 @@ final class Salary
         $normalized = strtolower(str_replace([' ', '_'], '-', trim((string) $period)));
         $factor = match (true) {
             str_contains($normalized, 'hour') => 2080.0,
-            str_contains($normalized, 'biweek'), str_contains($normalized, 'fortnight') => 26.0,
+            str_contains($normalized, 'biweek'), str_contains($normalized, 'bi-week'), str_contains($normalized, 'fortnight') => 26.0,
             str_contains($normalized, 'day') => 260.0,
             str_contains($normalized, 'week') => 52.0,
             str_contains($normalized, 'month') => 12.0,
             default => 1.0,
         };
         return $amount * $factor;
+    }
+
+    public static function formatRange(?float $min, ?float $max, string $currency = 'USD'): string
+    {
+        $currency = strtoupper(trim($currency));
+        if ($currency === '') {
+            $currency = 'USD';
+        }
+        $min = $min !== null && $min > 0 ? $min : null;
+        $max = $max !== null && $max > 0 ? $max : null;
+        if ($min === null && $max === null) {
+            return '';
+        }
+        if ($min !== null && $max !== null && $max > $min) {
+            return $currency . ' ' . number_format($min, 0) . ' – ' . number_format($max, 0);
+        }
+        return $currency . ' ' . number_format($min ?? $max, 0);
+    }
+
+    public static function periodBucket(?string $period): string
+    {
+        $normalized = strtolower(trim(str_replace([' ', '_'], '-', (string) $period)));
+        if ($normalized === '') {
+            return '';
+        }
+        return match (true) {
+            str_contains($normalized, 'biweek'), str_contains($normalized, 'bi-week'), str_contains($normalized, 'fortnight') => 'biweek',
+            str_contains($normalized, 'hour') => 'hour',
+            str_contains($normalized, 'day') => 'day',
+            str_contains($normalized, 'week') => 'week',
+            str_contains($normalized, 'month') => 'month',
+            str_contains($normalized, 'year'), str_contains($normalized, 'annual') => 'year',
+            default => 'other',
+        };
+    }
+
+    /** Annualized range for sub-yearly periods; null when already yearly or unknown. */
+    public static function annualRange(?float $min, ?float $max, string $currency = 'USD', ?string $period = null): ?string
+    {
+        $bucket = self::periodBucket($period);
+        if (!in_array($bucket, ['hour', 'day', 'week', 'biweek', 'month'], true)) {
+            return null;
+        }
+        $min = $min !== null && $min > 0 ? self::annualize($min, $period) : null;
+        $max = $max !== null && $max > 0 ? self::annualize($max, $period) : null;
+        $formatted = self::formatRange($min, $max, $currency);
+        return $formatted !== '' ? $formatted : null;
     }
 
     /**
@@ -32,7 +79,7 @@ final class Salary
         $period = "LOWER(COALESCE({$periodExpr}, ''))";
         return "(CASE"
             . " WHEN {$period} LIKE '%hour%' THEN ({$amountExpr}) * 2080"
-            . " WHEN {$period} LIKE '%biweek%' OR {$period} LIKE '%fortnight%' THEN ({$amountExpr}) * 26"
+            . " WHEN {$period} LIKE '%biweek%' OR {$period} LIKE '%bi-week%' OR {$period} LIKE '%fortnight%' THEN ({$amountExpr}) * 26"
             . " WHEN {$period} LIKE '%day%' THEN ({$amountExpr}) * 260"
             . " WHEN {$period} LIKE '%week%' THEN ({$amountExpr}) * 52"
             . " WHEN {$period} LIKE '%month%' THEN ({$amountExpr}) * 12"
