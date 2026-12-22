@@ -38,6 +38,7 @@ use App\Services\NotificationService;
 use App\Services\ResumeDocumentService;
 use App\Services\ResumeParser;
 use App\Services\SourceRegistry;
+use App\Support\AdminApplicationFilter;
 use App\Support\Countries;
 use App\Support\Csv;
 use App\Support\FollowUpFilter;
@@ -1188,6 +1189,41 @@ test('notification filters list unread items and single types', function (): voi
     } finally {
         Database::delete('notifications', 'user_id = ?', [$uid]);
         Database::delete('users', 'id = ?', [$uid]);
+    }
+});
+
+test('admin application filters search applicant data and validate status', function () use ($makeJob, $makeApplication): void {
+    assertSame('interview', AdminApplicationFilter::normalizeStatus('Interview'));
+    assertSame('', AdminApplicationFilter::normalizeStatus('bogus'));
+    assertSame('hello', AdminApplicationFilter::normalizeQuery('  hello '));
+
+    $jobId = $makeJob(['title' => 'Filterable Engineer', 'company' => 'FilterLabs Nine']);
+    $appId = $makeApplication($jobId, ['status' => 'interview']);
+    try {
+        [$where, $params] = AdminApplicationFilter::where('filterlabs', '');
+        $rows = Database::select(
+            'SELECT a.id FROM applications a JOIN users u ON u.id = a.user_id JOIN jobs j ON j.id = a.job_id WHERE ' . $where,
+            $params
+        );
+        $ids = array_map(static fn (array $row): int => (int) $row['id'], $rows);
+        assertTrue(in_array($appId, $ids, true), 'search should match company case-insensitively');
+
+        [$where, $params] = AdminApplicationFilter::where('filterable', 'interview');
+        $rows = Database::select(
+            'SELECT a.id FROM applications a JOIN users u ON u.id = a.user_id JOIN jobs j ON j.id = a.job_id WHERE ' . $where,
+            $params
+        );
+        assertSame([$appId], array_map(static fn (array $row): int => (int) $row['id'], $rows));
+
+        [$where, $params] = AdminApplicationFilter::where('filterable', 'offer');
+        $rows = Database::select(
+            'SELECT a.id FROM applications a JOIN users u ON u.id = a.user_id JOIN jobs j ON j.id = a.job_id WHERE ' . $where,
+            $params
+        );
+        assertSame([], $rows, 'status filter should exclude other statuses');
+    } finally {
+        Database::delete('applications', 'id = ?', [$appId]);
+        Database::delete('jobs', 'id = ?', [$jobId]);
     }
 });
 

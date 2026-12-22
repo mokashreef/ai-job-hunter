@@ -921,6 +921,7 @@ return [
     'admin.recent_cron' => 'Recent cron runs',
     'admin.search_users' => 'Search name or email',
     'admin.search_jobs' => 'Search title or company',
+    'admin.search_applications' => 'Search applicant, email, job or company',
     'admin.search_audit' => 'Search action, entity or email',
     'admin.all_statuses' => 'All statuses',
     'admin.all_roles' => 'All roles',
