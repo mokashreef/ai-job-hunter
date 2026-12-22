@@ -48,6 +48,7 @@ use App\Support\JobTypes;
 use App\Support\JobRelated;
 use App\Support\Salary;
 use App\Support\Skills;
+use App\Support\Theme;
 use App\Support\Url;
 use App\Support\UploadedFile;
 
@@ -1061,6 +1062,17 @@ test('queue reserve, complete and stale recovery behave atomically', function ()
     assertSame(2, (int) $second['attempts']);
     Queue::complete($id);
     assertSame(0, Queue::size());
+});
+
+test('theme preference normalizes and resolves system mode', function (): void {
+    assertSame('light', Theme::normalize(null));
+    assertSame('light', Theme::normalize('unknown'));
+    assertSame('dark', Theme::normalize('DARK'));
+    assertSame('system', Theme::normalize(' System '));
+    assertSame('dark', Theme::resolve('system', true));
+    assertSame('light', Theme::resolve('system', false));
+    assertSame('dark', Theme::resolve('dark', false));
+    assertSame('light', Theme::resolve('bogus', true));
 });
 
 test('notifications can be deleted individually or cleared once read', function () use ($userId): void {

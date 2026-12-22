@@ -106,6 +106,7 @@ $devVerify = flash('dev_verify_url');
             <label for="theme"><?= e(__('settings.theme')) ?></label>
             <?php $themeVal = (string) $settings['theme']; ?>
             <select id="theme" name="theme">
+                <option value="system" <?= $themeVal === 'system' ? 'selected' : '' ?>><?= e(__('settings.theme_system')) ?></option>
                 <option value="light" <?= $themeVal === 'light' ? 'selected' : '' ?>><?= e(__('settings.theme_light')) ?></option>
                 <option value="dark" <?= $themeVal === 'dark' ? 'selected' : '' ?>><?= e(__('settings.theme_dark')) ?></option>
             </select>

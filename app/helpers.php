@@ -390,8 +390,7 @@ if (!function_exists('csrf_meta')) {
 if (!function_exists('theme')) {
     function theme(): string
     {
-        $t = $_COOKIE['aiih_theme'] ?? '';
-        return in_array($t, ['dark', 'light'], true) ? $t : 'light';
+        return \App\Support\Theme::normalize($_COOKIE['aiih_theme'] ?? null);
     }
 }
 

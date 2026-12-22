@@ -11,6 +11,10 @@
     function applyTheme(theme) {
         root.setAttribute('data-theme', theme);
         try { localStorage.setItem('aiih-theme', theme); } catch (e) {}
+        try {
+            document.cookie = 'aiih_theme=' + theme + '; path=/; max-age=31536000; samesite=lax'
+                + (location.protocol === 'https:' ? '; secure' : '');
+        } catch (e) {}
         doc.querySelectorAll('[data-theme-toggle]').forEach(function (btn) {
             btn.setAttribute('aria-pressed', theme === 'dark' ? 'true' : 'false');
         });

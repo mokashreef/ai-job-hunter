@@ -52,8 +52,11 @@ if (is_array($jsonLd)) {
     <script>
         (function () {
             try {
-                var t = localStorage.getItem('aiih-theme');
-                if (t === 'dark' || t === 'light') { document.documentElement.setAttribute('data-theme', t); }
+                var p = document.documentElement.getAttribute('data-theme') || 'light';
+                if (p === 'system') {
+                    p = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+                }
+                if (p === 'dark' || p === 'light') { document.documentElement.setAttribute('data-theme', p); }
             } catch (e) {}
         })();
     </script>
