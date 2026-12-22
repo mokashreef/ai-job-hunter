@@ -145,6 +145,7 @@ $router->group(['middleware' => ['installed', 'auth']], static function (Router 
     // Applications
     $router->get('/applications', [ApplicationController::class, 'index']);
     $router->get('/applications/export', [ApplicationController::class, 'export']);
+    $router->get('/applications/calendar.ics', [ApplicationController::class, 'calendar']);
     $router->get('/applications/{id}', [ApplicationController::class, 'show']);
     $router->post('/applications/{id}/generate', [ApplicationController::class, 'generate']);
     $router->post('/applications/{id}/submit', [ApplicationController::class, 'submit']);

@@ -38,6 +38,7 @@ use App\Services\ResumeParser;
 use App\Services\SourceRegistry;
 use App\Support\Countries;
 use App\Support\Csv;
+use App\Support\Ical;
 use App\Support\JobFeed;
 use App\Support\JobPostingSchema;
 use App\Support\JobSearchFilters;
@@ -1688,6 +1689,43 @@ test('csv export neutralizes formula injection and quotes fields', function (): 
     assertSame('42', $parsed[8]);
     assertSame("'\t=x", Csv::neutralize("\t=x"));
     assertSame('', Csv::neutralize(''));
+});
+
+test('ical export escapes, folds and builds all-day events', function (): void {
+    assertSame('Line\\; one\\, two\\\\three\\nnext', Ical::escape("Line; one, two\\three\r\nnext"));
+    $folded = Ical::fold('SUMMARY:' . str_repeat('a', 100));
+    $lines = explode("\r\n", $folded);
+    assertGreater(1, count($lines));
+    foreach ($lines as $line) {
+        assertLessOrEqual(75, strlen($line));
+    }
+    assertTrue(str_starts_with($lines[1], ' '));
+    assertSame('SUMMARY:' . str_repeat('a', 100), str_replace("\r\n ", '', $folded));
+    $arabic = Ical::fold('SUMMARY:' . str_repeat('وظيفة ', 30));
+    assertTrue(mb_check_encoding($arabic, 'UTF-8'));
+    foreach (explode("\r\n", $arabic) as $line) {
+        assertLessOrEqual(75, strlen($line));
+    }
+    $ics = Ical::build([[
+        'uid' => 'follow-up-7@example.test',
+        'date' => '2026-12-25',
+        'summary' => 'Follow up: Dev; at Acme, Inc.',
+        'description' => "Line one\nLine two",
+        'url' => 'https://example.test/applications/7',
+    ], [
+        'uid' => 'bad',
+        'date' => 'not-a-date',
+        'summary' => 'skip',
+    ]], 'Follow-ups', 1766400000);
+    assertContains("BEGIN:VCALENDAR\r\n", $ics);
+    assertContains("DTSTART;VALUE=DATE:20261225\r\n", $ics);
+    assertContains("DTEND;VALUE=DATE:20261226\r\n", $ics);
+    assertContains('SUMMARY:Follow up: Dev\\; at Acme\\, Inc.', $ics);
+    assertContains('DESCRIPTION:Line one\\nLine two', $ics);
+    assertContains('URL:https://example.test/applications/7', $ics);
+    assertContains("END:VCALENDAR\r\n", $ics);
+    assertFalse(str_contains($ics, 'not-a-date'));
+    assertTrue(str_ends_with($ics, "\r\n"));
 });
 
 test('job alerts respect salary and freshness filters', function () use ($makeJob, $userId): void {

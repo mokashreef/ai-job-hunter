@@ -10,6 +10,7 @@ use App\Services\ApplicationService;
 use App\Services\MatchService;
 use App\Services\ProfileService;
 use App\Support\Csv;
+use App\Support\Ical;
 
 final class ApplicationController extends Controller
 {
@@ -127,6 +128,41 @@ final class ApplicationController extends Controller
             ]);
         }
         Audit::log($userId, 'applications.exported', 'user', $userId, ['count' => count($rows)]);
+        exit;
+    }
+
+    public function calendar(Request $request): never
+    {
+        $userId = $this->userId();
+        $rows = Database::select(
+            'SELECT a.id, a.follow_up_at, a.notes, j.title, j.company'
+            . ' FROM applications a JOIN jobs j ON j.id = a.job_id'
+            . " WHERE a.user_id = ? AND a.follow_up_at IS NOT NULL AND a.follow_up_at != ''"
+            . ' ORDER BY a.follow_up_at ASC, a.id ASC LIMIT ' . self::EXPORT_LIMIT,
+            [$userId]
+        );
+        $base = rtrim((string) config('app.url', 'https://aijob.code-elta6ur.net'), '/');
+        $host = (string) (parse_url($base, PHP_URL_HOST) ?: 'aijob.local');
+        $events = [];
+        foreach ($rows as $row) {
+            $url = $base . '/applications/' . (int) $row['id'];
+            $notes = trim((string) ($row['notes'] ?? ''));
+            $events[] = [
+                'uid' => 'follow-up-' . (int) $row['id'] . '@' . $host,
+                'date' => (string) $row['follow_up_at'],
+                'summary' => __('applications.follow_up_summary', [
+                    'title' => (string) ($row['title'] ?? ''),
+                    'company' => (string) ($row['company'] ?? ''),
+                ]),
+                'description' => $notes !== '' ? $notes : __('applications.follow_up_description', ['url' => $url]),
+                'url' => $url,
+            ];
+        }
+        header('Content-Type: text/calendar; charset=utf-8');
+        header('Content-Disposition: attachment; filename="follow-ups.ics"');
+        header('Cache-Control: private, no-store');
+        header('X-Content-Type-Options: nosniff');
+        echo Ical::build($events, __('applications.follow_up_calendar'));
         exit;
     }
 
