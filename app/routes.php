@@ -133,8 +133,10 @@ $router->group(['middleware' => ['installed', 'auth']], static function (Router 
 
     // Jobs & matching
     $router->get('/matches', [JobController::class, 'matches']);
+    $router->post('/matches/hidden/clear', [JobController::class, 'unhideAll']);
     $router->post('/jobs/{id}/save', [ApplicationController::class, 'store']);
     $router->post('/jobs/{id}/hide', [JobController::class, 'hide']);
+    $router->post('/jobs/{id}/unhide', [JobController::class, 'unhide']);
 
     // Saved searches
     $router->get('/saved-searches', [JobFilterController::class, 'index']);

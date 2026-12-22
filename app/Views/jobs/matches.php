@@ -74,3 +74,29 @@
     <?php include APP_PATH . '/Views/partials/pagination.php'; ?>
     <p class="source-note"><?= e(__('jobs.hide_hint')) ?></p>
 <?php endif; ?>
+
+<?php if (!empty($hiddenJobs)): ?>
+    <details class="card hidden-jobs">
+        <summary class="hidden-jobs__summary"><?= e(__('jobs.hidden_list', ['count' => count($hiddenJobs)])) ?></summary>
+        <ul class="hidden-jobs__list">
+            <?php foreach ($hiddenJobs as $hiddenJob): ?>
+                <li class="hidden-jobs__item">
+                    <div>
+                        <strong><a href="<?= e(url('jobs/' . (int) $hiddenJob['id'])) ?>"><?= e((string) $hiddenJob['title']) ?></a></strong>
+                        <small class="muted"><?= e((string) $hiddenJob['company']) ?><?= !empty($hiddenJob['location']) ? ' · ' . e((string) $hiddenJob['location']) : '' ?></small>
+                    </div>
+                    <form method="post" action="<?= e(url('jobs/' . (int) $hiddenJob['id'] . '/unhide')) ?>">
+                        <?= csrf_field() ?>
+                        <button class="btn btn--xs btn--outline" type="submit"><?= e(__('jobs.unhide')) ?></button>
+                    </form>
+                </li>
+            <?php endforeach; ?>
+        </ul>
+        <?php if (count($hiddenJobs) > 1): ?>
+            <form method="post" action="<?= e(url('matches/hidden/clear')) ?>">
+                <?= csrf_field() ?>
+                <button class="btn btn--xs btn--ghost" type="submit" data-confirm="<?= e(__('jobs.unhidden_all_confirm')) ?>"><?= e(__('jobs.unhide_all')) ?></button>
+            </form>
+        <?php endif; ?>
+    </details>
+<?php endif; ?>
