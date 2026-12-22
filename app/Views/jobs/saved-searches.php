@@ -63,6 +63,12 @@
                     <tr>
                         <td>
                             <strong><a href="<?= e(url('jobs?' . http_build_query($params))) ?>"><?= e((string) $filter['name']) ?></a></strong>
+                            <form method="post" action="<?= e(url('saved-searches/' . (int) $filter['id'] . '/rename')) ?>" class="form--inline">
+                                <?= csrf_field() ?>
+                                <label class="sr-only" for="search-name-<?= (int) $filter['id'] ?>"><?= e(__('jobs.search_name')) ?></label>
+                                <input id="search-name-<?= (int) $filter['id'] ?>" type="text" name="name" value="<?= e((string) $filter['name']) ?>" maxlength="120" class="input--sm" required>
+                                <button type="submit" class="btn btn--ghost btn--sm"><?= e(__('common.save')) ?></button>
+                            </form>
                         </td>
                         <td>
                             <div class="tags">

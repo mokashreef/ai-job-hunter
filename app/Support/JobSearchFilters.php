@@ -230,6 +230,19 @@ final class JobSearchFilters
     }
 
     /**
+     * Normalize a saved-search name: strip control characters, collapse
+     * whitespace and cap the length. Returns $fallback when empty.
+     */
+    public static function cleanName(mixed $value, string $fallback = ''): string
+    {
+        $name = is_string($value) ? $value : '';
+        $name = preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $name) ?? '';
+        $name = trim(preg_replace('/\s+/u', ' ', $name) ?? $name);
+        $name = mb_substr($name, 0, 120);
+        return $name !== '' ? $name : $fallback;
+    }
+
+    /**
      * Extra searchable text from a job row: required skills and tags.
      */
     private static function searchableExtras(array $job): string

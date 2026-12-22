@@ -1164,6 +1164,8 @@ return [
     'jobs.no_filters_to_save' => 'اختر فلتراً واحداً على الأقل قبل حفظ البحث.',
     'jobs.search_saved' => 'تم حفظ البحث. سيصلك تنبيه عند إضافة وظائف جديدة مطابقة.',
     'jobs.search_deleted' => 'تم حذف البحث المحفوظ.',
+    'jobs.search_renamed' => 'تمت إعادة تسمية البحث.',
+    'jobs.search_name_required' => 'أدخل اسمًا لهذا البحث.',
     'jobs.my_search' => 'بحثي',
     'jobs.no_saved_searches' => 'لا توجد عمليات بحث محفوظة بعد',
     'jobs.no_saved_searches_hint' => 'طبّق الفلاتر في صفحة الوظائف ثم احفظ البحث لتصلك تنبيهات بالوظائف الجديدة المطابقة.',

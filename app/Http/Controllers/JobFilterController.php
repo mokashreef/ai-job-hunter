@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 
 use App\Core\Database;
 use App\Core\Request;
-use App\Core\Validator;
 use App\Support\JobSearchFilters;
 
 final class JobFilterController extends Controller
@@ -35,10 +34,10 @@ final class JobFilterController extends Controller
     public function store(Request $request): never
     {
         $userId = $this->userId();
-        $name = Validator::sanitizeString((string) $request->input('name', ''), 120);
-        if ($name === '') {
-            $name = __('jobs.my_search') . ' ' . date('Y-m-d H:i');
-        }
+        $name = JobSearchFilters::cleanName(
+            $request->input('name', ''),
+            __('jobs.my_search') . ' ' . date('Y-m-d H:i')
+        );
 
         $params = JobSearchFilters::saveable($request->all());
 
@@ -85,6 +84,29 @@ final class JobFilterController extends Controller
         ]);
 
         $this->success(__('jobs.search_saved'), '/saved-searches');
+    }
+
+    public function rename(Request $request, string $id): never
+    {
+        $userId = $this->userId();
+        $name = JobSearchFilters::cleanName($request->input('name', ''));
+        if ($name === '') {
+            $this->fail(__('jobs.search_name_required'), '/saved-searches');
+        }
+        $filter = Database::first(
+            'SELECT id FROM job_filters WHERE id = ? AND user_id = ? LIMIT 1',
+            [(int) $id, $userId]
+        );
+        if ($filter === null) {
+            $this->fail(__('errors.generic'), '/saved-searches');
+        }
+        Database::update(
+            'job_filters',
+            ['name' => $name],
+            'id = ? AND user_id = ?',
+            [(int) $id, $userId]
+        );
+        $this->success(__('jobs.search_renamed'), '/saved-searches');
     }
 
     public function delete(Request $request, string $id): never

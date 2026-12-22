@@ -1198,6 +1198,8 @@ return [
     'jobs.no_filters_to_save' => 'Choose at least one filter before saving a search.',
     'jobs.search_saved' => 'Search saved. You will be alerted when new jobs match it.',
     'jobs.search_deleted' => 'Saved search deleted.',
+    'jobs.search_renamed' => 'Search renamed.',
+    'jobs.search_name_required' => 'Enter a name for this search.',
     'jobs.my_search' => 'My search',
     'jobs.no_saved_searches' => 'No saved searches yet',
     'jobs.no_saved_searches_hint' => 'Apply filters on the jobs page, then save the search to get alerted about new matching roles.',
