@@ -37,6 +37,7 @@ use App\Services\ResumeDocumentService;
 use App\Services\ResumeParser;
 use App\Services\SourceRegistry;
 use App\Support\Countries;
+use App\Support\Csv;
 use App\Support\JobFeed;
 use App\Support\JobPostingSchema;
 use App\Support\JobSearchFilters;
@@ -1670,6 +1671,23 @@ test('saved search names are normalized consistently', function (): void {
     assertSame('My search', JobSearchFilters::cleanName('   ', 'My search'));
     assertSame('', JobSearchFilters::cleanName(null));
     assertSame(120, mb_strlen(JobSearchFilters::cleanName(str_repeat('a', 150))));
+});
+
+test('csv export neutralizes formula injection and quotes fields', function (): void {
+    $row = Csv::row(['=SUM(A1:A2)', '+1+1', ' -cmd', '@evil', 'plain', "multi\nline", 'a,"b"', null, 42]);
+    assertTrue(str_ends_with($row, "\r\n"));
+    $parsed = str_getcsv($row, ',', '"', '');
+    assertSame("'=SUM(A1:A2)", $parsed[0]);
+    assertSame("'+1+1", $parsed[1]);
+    assertSame("' -cmd", $parsed[2]);
+    assertSame("'@evil", $parsed[3]);
+    assertSame('plain', $parsed[4]);
+    assertSame("multi\nline", $parsed[5]);
+    assertSame('a,"b"', $parsed[6]);
+    assertSame('', $parsed[7]);
+    assertSame('42', $parsed[8]);
+    assertSame("'\t=x", Csv::neutralize("\t=x"));
+    assertSame('', Csv::neutralize(''));
 });
 
 test('job alerts respect salary and freshness filters', function () use ($makeJob, $userId): void {

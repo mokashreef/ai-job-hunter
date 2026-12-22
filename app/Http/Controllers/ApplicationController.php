@@ -9,26 +9,16 @@ use App\Core\Request;
 use App\Services\ApplicationService;
 use App\Services\MatchService;
 use App\Services\ProfileService;
+use App\Support\Csv;
 
 final class ApplicationController extends Controller
 {
+    private const EXPORT_LIMIT = 5000;
+
     public function index(Request $request): void
     {
         $userId = $this->userId();
-        $status = (string) $request->input('status', '');
-        $q = trim((string) $request->input('q', ''));
-        $where = ['a.user_id = ?'];
-        $params = [$userId];
-        if ($status !== '' && array_key_exists($status, ApplicationService::statuses())) {
-            $where[] = 'a.status = ?';
-            $params[] = $status;
-        }
-        if ($q !== '') {
-            $like = '%' . addcslashes(mb_substr($q, 0, 120), '%_\\') . '%';
-            $where[] = '(LOWER(j.title) LIKE ? OR LOWER(j.company) LIKE ?)';
-            array_push($params, mb_strtolower($like), mb_strtolower($like));
-        }
-        $whereSql = implode(' AND ', $where);
+        [$whereSql, $params, $status, $q] = $this->filterQuery($request, $userId);
         $total = (int) Database::value(
             'SELECT COUNT(*) FROM applications a JOIN jobs j ON j.id = a.job_id WHERE ' . $whereSql,
             $params,
@@ -58,6 +48,86 @@ final class ApplicationController extends Controller
             'filters' => ['status' => $status, 'q' => $q],
             'statuses' => ApplicationService::statuses(),
         ], 'layouts/app');
+    }
+
+    /**
+     * @return array{0:string,1:array<int,string>,2:string,3:string}
+     */
+    private function filterQuery(Request $request, int $userId): array
+    {
+        $status = (string) $request->input('status', '');
+        $q = trim((string) $request->input('q', ''));
+        $where = ['a.user_id = ?'];
+        $params = [$userId];
+        if ($status !== '' && array_key_exists($status, ApplicationService::statuses())) {
+            $where[] = 'a.status = ?';
+            $params[] = $status;
+        }
+        if ($q !== '') {
+            $like = '%' . addcslashes(mb_substr($q, 0, 120), '%_\\') . '%';
+            $where[] = '(LOWER(j.title) LIKE ? OR LOWER(j.company) LIKE ?)';
+            array_push($params, mb_strtolower($like), mb_strtolower($like));
+        }
+        return [implode(' AND ', $where), $params, $status, $q];
+    }
+
+    public function export(Request $request): never
+    {
+        $userId = $this->userId();
+        [$whereSql, $params] = $this->filterQuery($request, $userId);
+        $rows = Database::select(
+            'SELECT a.*, j.title, j.company, j.location, j.is_remote, j.original_url, j.source_id,'
+            . ' s.name AS source_name'
+            . ' FROM applications a JOIN jobs j ON j.id = a.job_id'
+            . ' LEFT JOIN job_sources s ON s.id = j.source_id'
+            . ' WHERE ' . $whereSql
+            . ' ORDER BY COALESCE(a.updated_at, a.created_at) DESC, a.id DESC'
+            . ' LIMIT ' . self::EXPORT_LIMIT,
+            $params
+        );
+
+        $remoteKeys = ['remote', 'hybrid', 'onsite', 'unknown'];
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="applications-' . gmdate('Y-m-d') . '.csv"');
+        header('Cache-Control: private, no-store');
+        header('X-Content-Type-Options: nosniff');
+
+        echo Csv::BOM;
+        echo Csv::row([
+            __('common.title'),
+            __('common.company'),
+            __('common.location'),
+            __('applications.export_mode'),
+            __('common.status'),
+            __('applications.score'),
+            __('applications.follow_up'),
+            __('common.created'),
+            __('common.updated'),
+            __('applications.export_source'),
+            __('applications.export_url'),
+            __('common.notes'),
+        ]);
+        foreach ($rows as $row) {
+            $status = (string) ($row['status'] ?? '');
+            $remote = (string) ($row['is_remote'] ?? 'unknown');
+            $remote = in_array($remote, $remoteKeys, true) ? $remote : 'unknown';
+            echo Csv::row([
+                (string) ($row['title'] ?? ''),
+                (string) ($row['company'] ?? ''),
+                (string) ($row['location'] ?? ''),
+                __('remote.' . $remote),
+                $status !== '' ? __('status.' . $status) : '',
+                $row['match_score'] !== null ? (int) $row['match_score'] : '',
+                (string) ($row['follow_up_at'] ?? ''),
+                (string) ($row['created_at'] ?? ''),
+                (string) ($row['updated_at'] ?? ''),
+                (string) ($row['source_name'] ?? ''),
+                (string) ($row['original_url'] ?? ''),
+                (string) ($row['notes'] ?? ''),
+            ]);
+        }
+        Audit::log($userId, 'applications.exported', 'user', $userId, ['count' => count($rows)]);
+        exit;
     }
 
     public function store(Request $request, string $id): never
