@@ -85,6 +85,24 @@ final class NotificationService
         );
     }
 
+    public static function delete(int $userId, int $notificationId): bool
+    {
+        return Database::delete(
+            'notifications',
+            'id = ? AND user_id = ?',
+            [$notificationId, $userId]
+        ) > 0;
+    }
+
+    public static function deleteRead(int $userId): int
+    {
+        return Database::delete(
+            'notifications',
+            'user_id = ? AND read_at IS NOT NULL',
+            [$userId]
+        );
+    }
+
     /** Send a warning only once per type+link within a window. */
     public static function notifyOnce(int $userId, string $type, string $title, string $body, ?string $link, int $windowHours = 24): bool
     {

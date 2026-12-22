@@ -18,11 +18,13 @@ final class NotificationController extends Controller
             'SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ' . $pagination['per_page'] . ' OFFSET ' . $pagination['offset'],
             [$userId]
         );
+        $readCount = max(0, $total - $unread);
         $this->view('notifications/index', [
             'title' => __('notifications.title'),
             'notifications' => $rows,
             'pagination' => $pagination,
-            'unread' => NotificationService::unreadCount($userId),
+            'unread' => $unread,
+            'readCount' => $readCount,
         ], 'layouts/app');
     }
 
@@ -63,5 +65,29 @@ final class NotificationController extends Controller
             json_response(['ok' => true, 'count' => $count]);
         }
         $this->success(__('notifications.all_read'), '/notifications');
+    }
+
+    public function delete(Request $request, string $id): never
+    {
+        $deleted = NotificationService::delete($this->userId(), (int) $id);
+        if (!$deleted) {
+            if ($request->expectsJson()) {
+                json_response(['ok' => false, 'error' => __('notifications.not_found')], 404);
+            }
+            $this->fail(__('notifications.not_found'), '/notifications');
+        }
+        if ($request->expectsJson()) {
+            json_response(['ok' => true]);
+        }
+        $this->success(__('notifications.deleted'), '/notifications');
+    }
+
+    public function clearRead(Request $request): never
+    {
+        $count = NotificationService::deleteRead($this->userId());
+        if ($request->expectsJson()) {
+            json_response(['ok' => true, 'count' => $count]);
+        }
+        $this->success(__('notifications.cleared'), '/notifications');
     }
 }
