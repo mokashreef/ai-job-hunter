@@ -33,6 +33,7 @@ use App\Services\EligibilityAnalyzer;
 use App\Services\JobIngestionService;
 use App\Services\JobSources\SourceException;
 use App\Services\MatchingEngine;
+use App\Services\NotificationService;
 use App\Services\ResumeDocumentService;
 use App\Services\ResumeParser;
 use App\Services\SourceRegistry;
@@ -1060,6 +1061,33 @@ test('queue reserve, complete and stale recovery behave atomically', function ()
     assertSame(2, (int) $second['attempts']);
     Queue::complete($id);
     assertSame(0, Queue::size());
+});
+
+test('notifications can be deleted individually or cleared once read', function () use ($userId): void {
+    $uid = Database::insert('users', [
+        'name' => 'Notif Owner',
+        'email' => 'notif-owner@example.test',
+        'password_hash' => password_hash('Passw0rd!2026', PASSWORD_DEFAULT),
+        'role' => 'user',
+        'status' => 'active',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+    try {
+        $keep = NotificationService::notify($uid, 'system', 'Keep me');
+        $read = NotificationService::notify($uid, 'system', 'Read me');
+        $clear = NotificationService::notify($uid, 'system', 'Clear me');
+        NotificationService::markRead($uid, $read);
+        NotificationService::markRead($uid, $clear);
+        assertSame(1, NotificationService::unreadCount($uid));
+        assertFalse(NotificationService::delete($userId, $read), 'other users cannot delete a notification');
+        assertTrue(NotificationService::delete($uid, $keep));
+        assertSame(2, NotificationService::deleteRead($uid));
+        assertSame(0, Database::count('notifications', 'user_id = ?', [$uid]));
+    } finally {
+        Database::delete('notifications', 'user_id = ?', [$uid]);
+        Database::delete('users', 'id = ?', [$uid]);
+    }
 });
 
 test('queue moves a job to failed_jobs after max attempts', function (): void {

@@ -162,7 +162,9 @@ $router->group(['middleware' => ['installed', 'auth']], static function (Router 
     $router->get('/notifications', [NotificationController::class, 'index']);
     $router->get('/notifications/recent', [NotificationController::class, 'recent']);
     $router->post('/notifications/{id}/read', [NotificationController::class, 'read']);
+    $router->post('/notifications/{id}/delete', [NotificationController::class, 'delete']);
     $router->post('/notifications/read-all', [NotificationController::class, 'readAll']);
+    $router->post('/notifications/clear-read', [NotificationController::class, 'clearRead']);
 
     // Settings
     $router->get('/settings', [SettingsController::class, 'index']);

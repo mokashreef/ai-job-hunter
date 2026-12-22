@@ -2,6 +2,7 @@
 /** @var array $notifications */
 /** @var array $pagination */
 /** @var int $unread */
+/** @var int $readCount */
 ?>
 <div class="page-head">
     <div>
@@ -13,6 +14,12 @@
             <form method="post" action="<?= e(url('notifications/read-all')) ?>">
                 <?= csrf_field() ?>
                 <button class="btn btn--ghost btn--sm" type="submit"><?= e(__('notifications.mark_all_read')) ?></button>
+            </form>
+        <?php endif; ?>
+        <?php if (($readCount ?? 0) > 0): ?>
+            <form method="post" action="<?= e(url('notifications/clear-read')) ?>" data-confirm="<?= e(__('notifications.clear_read_confirm')) ?>">
+                <?= csrf_field() ?>
+                <button class="btn btn--ghost btn--sm text-danger" type="submit"><?= e(__('notifications.clear_read')) ?></button>
             </form>
         <?php endif; ?>
     </div>
@@ -51,6 +58,10 @@
                                 <button class="btn btn--xs btn--ghost" type="submit"><?= e(__('notifications.mark_read')) ?></button>
                             </form>
                         <?php endif; ?>
+                        <form method="post" action="<?= e(url('notifications/' . (int) $n['id'] . '/delete')) ?>" data-confirm="<?= e(__('notifications.delete_confirm')) ?>">
+                            <?= csrf_field() ?>
+                            <button class="btn btn--xs btn--ghost text-danger" type="submit"><?= e(__('common.delete')) ?></button>
+                        </form>
                     </div>
                 </article>
             <?php endforeach; ?>
