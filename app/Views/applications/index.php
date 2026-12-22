@@ -19,6 +19,7 @@
         ], static fn (string $value): bool => $value !== ''));
         ?>
         <a class="btn btn--outline btn--sm" href="<?= e(url('applications/export' . ($exportQuery !== '' ? '?' . $exportQuery : ''))) ?>"><?= e(__('applications.export')) ?></a>
+        <a class="btn btn--outline btn--sm" href="<?= e(url('applications/calendar.ics')) ?>"><?= e(__('applications.follow_up_calendar_action')) ?></a>
         <a class="btn btn--primary btn--sm" href="<?= e(url('jobs')) ?>"><?= e(__('dashboard.browse_jobs')) ?></a>
     </div>
 </div>
