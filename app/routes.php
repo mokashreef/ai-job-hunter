@@ -175,6 +175,7 @@ $router->group(['middleware' => ['installed', 'auth']], static function (Router 
     $router->post('/settings/ai/test', [SettingsController::class, 'testAi'], ['throttle:ai-test,6,3600']);
     $router->post('/settings/autoapply', [SettingsController::class, 'updateAutoApply']);
     $router->post('/settings/sessions/revoke', [SettingsController::class, 'revokeSessions']);
+    $router->post('/settings/sessions/{id}/revoke', [SettingsController::class, 'revokeSession']);
     $router->get('/settings/export', [SettingsController::class, 'export']);
     $router->post('/settings/delete', [SettingsController::class, 'deleteAccount']);
 });

@@ -43,6 +43,10 @@ final class Auth
             self::clearSession();
             return null;
         }
+        if (Database::count('user_sessions', 'user_id = ? AND session_hash = ?', [$id, self::sessionHash()]) === 0) {
+            self::clearSession();
+            return null;
+        }
         self::$user = $user;
         self::touchSession();
         return $user;
@@ -134,9 +138,27 @@ final class Auth
         return $u !== null && !empty($u['email_verified_at']);
     }
 
+    public static function sessionHash(): string
+    {
+        return Crypto::hashToken(Session::id());
+    }
+
+    /** Delete a single session row owned by the user; the current session is never removed. */
+    public static function revokeSession(int $userId, int $sessionId): bool
+    {
+        if ($userId <= 0 || $sessionId <= 0) {
+            return false;
+        }
+        return Database::delete(
+            'user_sessions',
+            'id = ? AND user_id = ? AND session_hash != ?',
+            [$sessionId, $userId, self::sessionHash()]
+        ) > 0;
+    }
+
     public static function revokeOtherSessions(int $userId): void
     {
-        $current = Crypto::hashToken(Session::id());
+        $current = self::sessionHash();
         Database::delete('user_sessions', 'user_id = ? AND session_hash != ?', [$userId, $current]);
         Database::execute('UPDATE users SET sessions_version = sessions_version + 1 WHERE id = ?', [$userId]);
         $_SESSION['sv'] = (string) Database::value('SELECT sessions_version FROM users WHERE id = ?', [$userId], '1');

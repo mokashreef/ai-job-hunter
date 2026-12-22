@@ -5,6 +5,7 @@
 /** @var array $providers */
 /** @var array $autoApply */
 /** @var array $sessions */
+/** @var string $currentSessionHash */
 /** @var array $timezones */
 /** @var bool $mailDev */
 /** @var bool $aiCloud */
@@ -266,14 +267,27 @@ $devVerify = flash('dev_verify_url');
                         <th scope="col"><?= e(__('settings.sessions_agent')) ?></th>
                         <th scope="col"><?= e(__('settings.sessions_ip')) ?></th>
                         <th scope="col"><?= e(__('settings.sessions_seen')) ?></th>
+                        <th scope="col"><?= e(__('common.actions')) ?></th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php foreach ($sessions as $session): ?>
                         <tr>
-                            <td><?= e(truncate((string) ($session['user_agent'] ?? __('common.unknown')), 70)) ?></td>
+                            <td><?= e(truncate((string) ($session['user_agent'] ?? __('common.unknown')), 70)) ?>
+                                <?php if (hash_equals((string) ($currentSessionHash ?? ''), (string) ($session['session_hash'] ?? ''))): ?>
+                                    <span class="badge"><?= e(__('settings.sessions_current')) ?></span>
+                                <?php endif; ?>
+                            </td>
                             <td class="muted"><?= e((string) ($session['ip_address'] ?? '—')) ?></td>
                             <td class="muted"><?= e(time_ago((string) ($session['last_seen_at'] ?? $session['created_at']))) ?></td>
+                            <td>
+                                <?php if (!hash_equals((string) ($currentSessionHash ?? ''), (string) ($session['session_hash'] ?? ''))): ?>
+                                    <form method="post" action="<?= e(url('settings/sessions/' . (int) ($session['id'] ?? 0) . '/revoke')) ?>" data-confirm="<?= e(__('settings.revoke_session_confirm', ['agent' => (string) ($session['user_agent'] ?? __('common.unknown'))])) ?>">
+                                        <?= csrf_field() ?>
+                                        <button class="btn btn--ghost btn--sm"><?= e(__('settings.revoke_session')) ?></button>
+                                    </form>
+                                <?php endif; ?>
+                            </td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>

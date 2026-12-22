@@ -1320,6 +1320,41 @@ test('auth rejects wrong passwords and keeps sessions valid after revoking other
     assertFalse(\App\Core\Auth::check(), 'stale session version rejected');
 });
 
+test('individual session revocation deletes only the target session', function () use ($userId): void {
+    $uid = (int) Database::first('SELECT id FROM users WHERE email = ?', ['sara@example.test'])['id'];
+    $currentHash = \App\Core\Auth::sessionHash();
+    $curRow = Database::first('SELECT id FROM user_sessions WHERE user_id = ? AND session_hash = ?', [$uid, $currentHash]);
+    assertTrue($curRow !== null, 'current session row expected');
+    $otherRow = Database::insert('user_sessions', [
+        'user_id' => $uid,
+        'session_hash' => hash('sha256', 'other-session-' . $uid),
+        'ip_address' => null,
+        'user_agent' => 'other',
+        'last_seen_at' => now(),
+        'created_at' => now(),
+    ]);
+    try {
+        assertFalse(\App\Core\Auth::revokeSession($uid, (int) $curRow['id']), 'current session cannot be revoked');
+        assertTrue(\App\Core\Auth::revokeSession($uid, (int) $otherRow), 'other session revoked');
+        assertSame(1, Database::count('user_sessions', 'user_id = ?', [$uid]));
+        $left = Database::first('SELECT id FROM user_sessions WHERE user_id = ?', [$uid]);
+        assertSame((int) $curRow['id'], (int) ($left['id'] ?? 0), 'current session row must survive');
+    } finally {
+        Database::delete('user_sessions', 'user_id = ?', [$uid]);
+    }
+});
+
+test('deleting the session row signs that device out', function () use ($userId): void {
+    $_SESSION = [];
+    $ok = \App\Core\Auth::attempt('sara@example.test', 'CandidatePass!2026');
+    assertTrue($ok['ok']);
+    \App\Core\Auth::forget();
+    assertTrue(\App\Core\Auth::check(), 'session row exists');
+    Database::delete('user_sessions', 'user_id = ?', [$userId]);
+    \App\Core\Auth::forget();
+    assertFalse(\App\Core\Auth::check(), 'session without a user_sessions row is signed out');
+});
+
 test('rate limiter blocks the third attempt in a fixed window', function (): void {
     RateLimiter::clear('login:test');
     assertTrue(RateLimiter::hit('login:test', 2, 60)['allowed']);
