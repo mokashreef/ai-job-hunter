@@ -463,4 +463,11 @@ final class AdminController extends Controller
         Audit::log($this->userId(), 'admin.queue_retry', 'failed_job', (int) $row['id']);
         $this->success(__('admin.queue_retried'), '/admin/queue');
     }
+
+    public function retryAllFailed(Request $request): never
+    {
+        $count = Queue::retryFailed();
+        Audit::log($this->userId(), 'admin.queue_retry_all', 'failed_job', null, ['count' => $count]);
+        $this->success(__('admin.queue_retried_all', ['count' => $count]), '/admin/queue');
+    }
 }

@@ -83,6 +83,25 @@ final class Queue
         Database::delete('queue_jobs', 'id = ?', [$job['id']]);
     }
 
+    public static function retryFailed(int $limit = 50): int
+    {
+        $limit = max(1, min(200, $limit));
+        $rows = Database::select('SELECT * FROM failed_jobs ORDER BY id ASC LIMIT ' . $limit);
+        $count = 0;
+        foreach ($rows as $row) {
+            $payload = json_decode((string) ($row['payload'] ?? '{}'), true);
+            self::push(
+                (string) $row['type'],
+                is_array($payload) ? $payload : [],
+                0,
+                (string) ($row['queue'] ?? self::DEFAULT)
+            );
+            Database::delete('failed_jobs', 'id = ?', [(int) $row['id']]);
+            $count++;
+        }
+        return $count;
+    }
+
     public static function size(string $queue = self::DEFAULT): int
     {
         return Database::count('queue_jobs', 'queue = ?', [$queue]);

@@ -52,7 +52,15 @@
     </section>
 
     <section class="card card--flush">
-        <div class="card__head"><h2><?= e(__('admin.stat_failed_jobs')) ?></h2></div>
+        <div class="card__head">
+            <h2><?= e(__('admin.stat_failed_jobs')) ?></h2>
+            <?php if ($failed !== []): ?>
+                <form method="post" action="<?= e(url('admin/queue/retry-all')) ?>" data-confirm="<?= e(__('admin.retry_all_confirm')) ?>">
+                    <?= csrf_field() ?>
+                    <button class="btn btn--xs btn--outline" type="submit"><?= e(__('admin.retry_all')) ?></button>
+                </form>
+            <?php endif; ?>
+        </div>
         <?php if ($failed === []): ?>
             <p class="empty-inline"><?= e(__('admin.failed_empty')) ?></p>
         <?php else: ?>
