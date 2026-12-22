@@ -1098,6 +1098,23 @@ test('queue retries every failed job back onto its queue', function (): void {
     Database::delete('queue_jobs', 'type = ?', [$type]);
 });
 
+test('salary display formats ranges, periods and annual equivalents', function (): void {
+    assertSame('USD 50,000 – 80,000', Salary::formatRange(50000, 80000));
+    assertSame('EUR 60,000', Salary::formatRange(null, 60000, 'eur'));
+    assertSame('USD 45,000', Salary::formatRange(45000, null));
+    assertSame('', Salary::formatRange(null, null));
+    assertSame('', Salary::formatRange(0, 0));
+    assertSame('hour', Salary::periodBucket('Hourly'));
+    assertSame('biweek', Salary::periodBucket('bi-weekly'));
+    assertSame('month', Salary::periodBucket('per_month'));
+    assertSame('year', Salary::periodBucket('Annual'));
+    assertSame('other', Salary::periodBucket('project'));
+    assertSame('', Salary::periodBucket(null));
+    assertSame('USD 104,000 – 124,800', Salary::annualRange(50, 60, 'USD', 'hourly'));
+    assertSame(null, Salary::annualRange(50000, 60000, 'USD', 'yearly'));
+    assertSame(null, Salary::annualRange(50000, 60000, 'USD', 'project'));
+});
+
 test('application follow-up filters separate due, upcoming and unscheduled rows', function () use ($makeJob, $makeApplication, $userId): void {
     assertSame('due', FollowUpFilter::normalize(' DUE '));
     assertSame('none', FollowUpFilter::normalize('none'));

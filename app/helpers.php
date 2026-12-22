@@ -318,6 +318,43 @@ if (!function_exists('money')) {
     }
 }
 
+if (!function_exists('salary_text')) {
+    /** Human-readable salary range with localized pay period. */
+    function salary_text(array $job): string
+    {
+        $min = isset($job['salary_min']) && $job['salary_min'] !== '' ? (float) $job['salary_min'] : null;
+        $max = isset($job['salary_max']) && $job['salary_max'] !== '' ? (float) $job['salary_max'] : null;
+        $text = \App\Support\Salary::formatRange($min, $max, (string) ($job['salary_currency'] ?? 'USD'));
+        if ($text === '') {
+            return '';
+        }
+        $bucket = \App\Support\Salary::periodBucket(isset($job['salary_period']) ? (string) $job['salary_period'] : null);
+        if ($bucket === '') {
+            return $text;
+        }
+        if ($bucket === 'other') {
+            return $text . ' ' . __('jobs.salary_period', ['period' => (string) $job['salary_period']]);
+        }
+        return $text . ' ' . __('jobs.salary_per_' . $bucket);
+    }
+}
+
+if (!function_exists('salary_annual_text')) {
+    /** Annualized approximate salary for sub-yearly pay periods, or null. */
+    function salary_annual_text(array $job): ?string
+    {
+        $min = isset($job['salary_min']) && $job['salary_min'] !== '' ? (float) $job['salary_min'] : null;
+        $max = isset($job['salary_max']) && $job['salary_max'] !== '' ? (float) $job['salary_max'] : null;
+        $annual = \App\Support\Salary::annualRange(
+            $min,
+            $max,
+            (string) ($job['salary_currency'] ?? 'USD'),
+            isset($job['salary_period']) ? (string) $job['salary_period'] : null
+        );
+        return $annual !== null ? __('jobs.salary_annual_equiv', ['amount' => $annual]) : null;
+    }
+}
+
 if (!function_exists('safe_json')) {
     function safe_json(?string $json, mixed $default = []): mixed
     {

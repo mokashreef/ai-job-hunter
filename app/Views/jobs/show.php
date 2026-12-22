@@ -197,8 +197,9 @@ $status = $application['status'] ?? null;
         <section class="card">
             <div class="card__head"><h2><?= e(__('jobs.details')) ?></h2></div>
             <ul class="detail-list">
-                <?php if (!empty($job['salary_min']) || !empty($job['salary_max'])): ?>
-                    <li><span><?= e(__('jobs.salary')) ?></span><strong><?= e(money((float) ($job['salary_max'] ?? $job['salary_min']), (string) ($job['salary_currency'] ?? 'USD'))) ?><?= !empty($job['salary_period']) ? ' ' . e(__('jobs.salary_period', ['period' => (string) $job['salary_period']])) : '' ?></strong></li>
+                <?php $salaryLabel = salary_text($job); ?>
+                <?php if ($salaryLabel !== ''): ?>
+                    <li><span><?= e(__('jobs.salary')) ?></span><strong><?= e($salaryLabel) ?></strong><?php if (($salaryAnnual = salary_annual_text($job)) !== null): ?><br><small class="muted"><?= e($salaryAnnual) ?></small><?php endif; ?></li>
                 <?php endif; ?>
                 <?php if (!empty($job['country'])): ?>
                     <li><span><?= e(__('profile.country')) ?></span><strong><?= e(country_name((string) $job['country'])) ?></strong></li>

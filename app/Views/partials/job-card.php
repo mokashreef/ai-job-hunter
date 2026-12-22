@@ -36,10 +36,12 @@ $remote = (string) ($job['is_remote'] ?? 'unknown');
         <?php if (!empty($job['employment_type'])): ?>
             <span class="chip chip--muted"><?= e(\App\Support\JobTypes::label((string) $job['employment_type'])) ?></span>
         <?php endif; ?>
-        <?php if (($job['salary_min'] ?? null) !== null || ($job['salary_max'] ?? null) !== null): ?>
-            <span class="chip chip--salary">
-                <?= e(money((float) ($job['salary_max'] ?? $job['salary_min']), (string) ($job['salary_currency'] ?? 'USD'))) ?>
-            </span>
+        <?php $salaryLabel = salary_text($job); ?>
+        <?php if ($salaryLabel !== ''): ?>
+            <span class="chip chip--salary"><?= e($salaryLabel) ?></span>
+            <?php if (($salaryAnnual = salary_annual_text($job)) !== null): ?>
+                <span class="chip chip--muted"><?= e($salaryAnnual) ?></span>
+            <?php endif; ?>
         <?php endif; ?>
         <?php if (!empty($job['published_at'])): ?>
             <span class="job-card__age"><?= e(time_ago((string) $job['published_at'])) ?></span>
