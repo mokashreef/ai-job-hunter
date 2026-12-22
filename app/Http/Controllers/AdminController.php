@@ -9,9 +9,11 @@ use App\Core\Database;
 use App\Core\Queue;
 use App\Core\Request;
 use App\Core\Validator;
+use App\Services\ApplicationService;
 use App\Services\CronRunner;
 use App\Services\JobIngestionService;
 use App\Services\SystemService;
+use App\Support\AdminApplicationFilter;
 use App\Support\Csv;
 
 final class AdminController extends Controller
@@ -264,16 +266,25 @@ final class AdminController extends Controller
         $this->success($enabled === 1 ? __('admin.source_enabled') : __('admin.source_disabled'), '/admin/sources');
     }
 
-    public function applications(): void
+    public function applications(Request $request): void
     {
+        $q = AdminApplicationFilter::normalizeQuery((string) $request->input('q', ''));
+        $status = AdminApplicationFilter::normalizeStatus((string) $request->input('status', ''));
+        [$whereSql, $params] = AdminApplicationFilter::where($q, $status);
+        $from = ' FROM applications a JOIN users u ON u.id = a.user_id JOIN jobs j ON j.id = a.job_id WHERE ' . $whereSql;
+        $total = (int) Database::value('SELECT COUNT(*)' . $from, $params, 0);
+        $pagination = $this->paginate($total, 40, max(1, (int) $request->input('page', 1)));
         $rows = Database::select(
-            'SELECT a.*, u.name AS user_name, u.email, j.title, j.company FROM applications a'
-            . ' JOIN users u ON u.id = a.user_id JOIN jobs j ON j.id = a.job_id'
-            . ' ORDER BY a.id DESC LIMIT 60'
+            'SELECT a.*, u.name AS user_name, u.email, j.title, j.company' . $from
+            . ' ORDER BY a.id DESC LIMIT ' . $pagination['per_page'] . ' OFFSET ' . $pagination['offset'],
+            $params
         );
         $this->view('admin/applications', [
             'title' => __('admin.applications'),
             'applications' => $rows,
+            'pagination' => $pagination,
+            'filters' => ['q' => $q, 'status' => $status],
+            'statuses' => ApplicationService::statuses(),
         ], 'layouts/admin');
     }
 

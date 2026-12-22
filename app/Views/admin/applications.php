@@ -1,12 +1,37 @@
 <?php
 /** @var array $applications */
+/** @var array $pagination */
+/** @var array $filters */
+/** @var array<string,string> $statuses */
 ?>
 <div class="page-head">
     <div>
         <h2 class="page-head__title"><?= e(__('admin.applications')) ?></h2>
-        <p class="page-head__lead"><?= e(__('admin.showing', ['count' => count($applications), 'total' => count($applications)])) ?></p>
+        <p class="page-head__lead"><?= e(__('admin.showing', ['count' => count($applications), 'total' => (int) ($pagination['total'] ?? count($applications))])) ?></p>
     </div>
 </div>
+
+<form class="filter-bar filter-bar--compact" method="get" action="<?= e(url('admin/applications')) ?>">
+    <div class="filter-grid">
+        <div class="field field--grow">
+            <label class="sr-only" for="q"><?= e(__('common.search')) ?></label>
+            <input id="q" name="q" type="search" value="<?= e((string) ($filters['q'] ?? '')) ?>" placeholder="<?= e(__('admin.search_applications')) ?>">
+        </div>
+        <div class="field">
+            <label for="status"><?= e(__('admin.app_status')) ?></label>
+            <select id="status" name="status">
+                <option value=""><?= e(__('admin.all_statuses')) ?></option>
+                <?php foreach ($statuses ?? [] as $value => $langKey): ?>
+                    <option value="<?= e((string) $value) ?>" <?= ($filters['status'] ?? '') === $value ? 'selected' : '' ?>><?= e(__((string) $langKey)) ?></option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+        <div class="field field--actions">
+            <button class="btn btn--outline" type="submit"><?= e(__('common.filter')) ?></button>
+            <a class="btn btn--ghost" href="<?= e(url('admin/applications')) ?>"><?= e(__('common.clear')) ?></a>
+        </div>
+    </div>
+</form>
 
 <div class="card card--flush">
     <div class="table-wrap">
@@ -40,3 +65,4 @@
         </table>
     </div>
 </div>
+<?php include APP_PATH . '/Views/partials/pagination.php'; ?>

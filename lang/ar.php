@@ -895,6 +895,7 @@ return [
     'admin.recent_cron' => 'أحدث تشغيلات المهام',
     'admin.search_users' => 'ابحث بالاسم أو البريد',
     'admin.search_jobs' => 'ابحث بالمسمى أو الشركة',
+    'admin.search_applications' => 'ابحث في المتقدم أو البريد أو الوظيفة أو الشركة',
     'admin.search_audit' => 'ابحث بالإجراء أو الكيان أو البريد',
     'admin.all_statuses' => 'كل الحالات',
     'admin.all_roles' => 'كل الأدوار',
