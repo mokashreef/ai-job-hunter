@@ -38,6 +38,7 @@ use App\Services\ResumeParser;
 use App\Services\SourceRegistry;
 use App\Support\Countries;
 use App\Support\Csv;
+use App\Support\HiddenJobs;
 use App\Support\Ical;
 use App\Support\JobFeed;
 use App\Support\JobPostingSchema;
@@ -1726,6 +1727,19 @@ test('ical export escapes, folds and builds all-day events', function (): void {
     assertContains("END:VCALENDAR\r\n", $ics);
     assertFalse(str_contains($ics, 'not-a-date'));
     assertTrue(str_ends_with($ics, "\r\n"));
+});
+
+test('hidden jobs helper cleans, caps and restores ids', function (): void {
+    assertSame([3, 7], HiddenJobs::clean(['3', 7, 3, -1, 'x', 0, null]));
+    assertSame([], HiddenJobs::clean('not array'));
+    assertSame([5], HiddenJobs::add([5], 5));
+    assertSame([5, 9], HiddenJobs::add([5], 9));
+    assertSame([], HiddenJobs::add([], 0));
+    $capped = HiddenJobs::add(range(1, HiddenJobs::LIMIT), HiddenJobs::LIMIT + 1);
+    assertSame(HiddenJobs::LIMIT, count($capped));
+    assertSame(2, $capped[0]);
+    assertSame(HiddenJobs::LIMIT + 1, $capped[HiddenJobs::LIMIT - 1]);
+    assertSame([3, 7], HiddenJobs::remove([3, 5, 7], 5));
 });
 
 test('job alerts respect salary and freshness filters', function () use ($makeJob, $userId): void {

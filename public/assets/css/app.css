@@ -533,6 +533,12 @@ select { appearance: none; background-image: linear-gradient(45deg, transparent 
 .job-body h3 { margin-top: 1.4rem; }
 .job-body ul, .job-body ol { padding-inline-start: 1.4em; }
 .job-hide { margin-top: 1rem; }
+.hidden-jobs { margin-top: 1.25rem; }
+.hidden-jobs__summary { cursor: pointer; font-weight: 600; }
+.hidden-jobs__list { list-style: none; margin: .9rem 0; padding: 0; display: grid; gap: .65rem; }
+.hidden-jobs__item { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; padding-bottom: .65rem; border-bottom: 1px solid var(--border); }
+.hidden-jobs__item:last-child { border-bottom: 0; padding-bottom: 0; }
+.hidden-jobs__item small { display: block; }
 .results-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.1rem; flex-wrap: wrap; }
 .match-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
 .match-columns h3 { font-size: .95rem; }

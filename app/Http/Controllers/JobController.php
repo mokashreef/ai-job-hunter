@@ -8,6 +8,7 @@ use App\Core\Request;
 use App\Core\Session;
 use App\Services\MatchService;
 use App\Services\ProfileService;
+use App\Support\HiddenJobs;
 use App\Support\JobFeed;
 use App\Support\JobPostingSchema;
 use App\Support\JobRelated;
@@ -202,7 +203,7 @@ final class JobController extends Controller
         $minScore = max(0, min(100, (int) $request->input('min_score', 0)));
         $eligibility = (string) $request->input('eligibility', '');
         $q = trim((string) $request->input('q', ''));
-        $hidden = array_values(array_filter(array_map('intval', (array) Session::get('hidden_jobs', []))));
+        $hidden = HiddenJobs::clean(Session::get('hidden_jobs', []));
         $where = ["j.status = 'active'", 'm.user_id = ?', 'm.score >= ?'];
         $params = [$userId, $minScore];
         if (in_array($eligibility, ['eligible', 'unknown', 'ineligible'], true)) {
@@ -255,12 +256,25 @@ final class JobController extends Controller
             $jobs[] = $row;
         }
 
+        $hiddenJobs = [];
+        if ($hidden !== []) {
+            $placeholders = implode(',', array_fill(0, count($hidden), '?'));
+            $hiddenJobs = Database::select(
+                'SELECT j.id, j.title, j.company, j.location, j.is_remote, s.name AS source_name'
+                . ' FROM jobs j LEFT JOIN job_sources s ON s.id = j.source_id'
+                . ' WHERE j.id IN (' . $placeholders . ')'
+                . ' ORDER BY COALESCE(j.published_at, j.collected_at) DESC, j.id DESC',
+                $hidden
+            );
+        }
+
         $this->view('jobs/matches', [
             'title' => __('jobs.matches_title'),
             'jobs' => $jobs,
             'pagination' => $pagination,
             'summary' => MatchService::summary($userId),
             'filters' => ['min_score' => $minScore, 'eligibility' => $eligibility, 'q' => $q],
+            'hiddenJobs' => $hiddenJobs,
             'user' => $user,
         ], 'layouts/app');
     }
@@ -268,16 +282,35 @@ final class JobController extends Controller
     public function hide(Request $request, string $id): never
     {
         $jobId = (int) $id;
-        $hidden = (array) Session::get('hidden_jobs', []);
-        if ($jobId > 0 && !in_array($jobId, $hidden, true)) {
-            $hidden[] = $jobId;
-        }
-        Session::set('hidden_jobs', array_slice($hidden, -300));
+        $hidden = HiddenJobs::add((array) Session::get('hidden_jobs', []), $jobId);
+        Session::set('hidden_jobs', $hidden);
         \App\Core\Audit::log($this->userId(), 'job.hidden', 'job', $jobId);
         if ($request->expectsJson() || $request->input('ajax') === '1') {
             json_response(['ok' => true]);
         }
         $this->success(__('jobs.hidden'), $this->safeBack('/matches'));
+    }
+
+    public function unhide(Request $request, string $id): never
+    {
+        $jobId = (int) $id;
+        $hidden = HiddenJobs::remove((array) Session::get('hidden_jobs', []), $jobId);
+        Session::set('hidden_jobs', $hidden);
+        \App\Core\Audit::log($this->userId(), 'job.unhidden', 'job', $jobId);
+        if ($request->expectsJson() || $request->input('ajax') === '1') {
+            json_response(['ok' => true, 'hidden' => count($hidden)]);
+        }
+        $this->success(__('jobs.unhidden'), $this->safeBack('/matches'));
+    }
+
+    public function unhideAll(Request $request): never
+    {
+        Session::set('hidden_jobs', []);
+        \App\Core\Audit::log($this->userId(), 'job.unhidden_all');
+        if ($request->expectsJson() || $request->input('ajax') === '1') {
+            json_response(['ok' => true]);
+        }
+        $this->success(__('jobs.unhidden_all'), '/matches');
     }
 
     /**
