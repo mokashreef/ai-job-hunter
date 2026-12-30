@@ -363,6 +363,16 @@ test('validator enforces required, email and length rules', function (): void {
         'nickname' => 'nullable|max:20',
     ]);
     assertSame([], $valid);
+
+    // Array-shaped input must be a validation error, not a PHP warning.
+    $arrayErrors = Validator::validate(['email' => ['a@example.com']], ['email' => 'required|email']);
+    assertTrue(isset($arrayErrors['email']), 'array email must fail validation');
+    assertTrue(Validator::password(['StrongPass!2026']) !== null, 'array password must fail');
+
+    // Non-web schemes are not valid URLs for profile/application links.
+    assertTrue(isset(Validator::validate(['url' => 'javascript://alert(1)'], ['url' => 'url'])['url']));
+    assertTrue(isset(Validator::validate(['url' => 'data://text/html;base64,PHNjcmlwdD4='], ['url' => 'url'])['url']));
+    assertSame([], Validator::validate(['url' => 'https://example.com/jobs/1'], ['url' => 'url']));
 });
 
 test('password policy requires 10+ chars with a letter and a digit', function (): void {
