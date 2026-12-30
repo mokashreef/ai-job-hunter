@@ -20,6 +20,13 @@ final class Validator
                 }
                 continue;
             }
+            // Every rule here is scalar; an array/object value (e.g.
+            // email[]=x) otherwise reaches (string) casts and emits
+            // "Array to string conversion" warnings instead of an error.
+            if (!is_scalar($value)) {
+                $errors[$field] = __('validation.format', ['field' => self::label($field)]);
+                continue;
+            }
             foreach ($fieldRules as $rule) {
                 [$name, $param] = array_pad(explode(':', $rule, 2), 2, null);
                 $message = self::check($name, $value, $param, $data, $field);
@@ -50,7 +57,12 @@ final class Validator
             case 'integer':
                 return filter_var($value, FILTER_VALIDATE_INT) !== false ? null : __('validation.integer', ['field' => $label]);
             case 'url':
-                return filter_var((string) $value, FILTER_VALIDATE_URL) ? null : __('validation.url', ['field' => $label]);
+                // FILTER_VALIDATE_URL alone accepts javascript://… and
+                // other non-web schemes that later render as hrefs.
+                $url = trim((string) $value);
+                $ok = preg_match('#^https?://#i', $url) === 1
+                    && filter_var($url, FILTER_VALIDATE_URL) !== false;
+                return $ok ? null : __('validation.url', ['field' => $label]);
             case 'in':
                 $allowed = explode(',', (string) $param);
                 return in_array((string) $value, $allowed, true) ? null : __('validation.in', ['field' => $label]);
@@ -73,7 +85,7 @@ final class Validator
 
     public static function password(mixed $value, string $label = 'Password'): ?string
     {
-        $value = (string) $value;
+        $value = is_scalar($value) ? (string) $value : '';
         $ok = mb_strlen($value) >= 10
             && preg_match('/[A-Za-z]/', $value)
             && preg_match('/[0-9]/', $value);
