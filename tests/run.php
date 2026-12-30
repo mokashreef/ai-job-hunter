@@ -1987,6 +1987,20 @@ test('ical export escapes, folds and builds all-day events', function (): void {
     assertContains("END:VCALENDAR\r\n", $ics);
     assertFalse(str_contains($ics, 'not-a-date'));
     assertTrue(str_ends_with($ics, "\r\n"));
+    $injected = Ical::build([[
+        'uid' => 'x@example.test',
+        'date' => '2026-12-25',
+        'summary' => 'Follow up',
+        'url' => "https://example.test/a\r\nBEGIN:VEVENT\r\nSUMMARY:Injected",
+    ], [
+        'uid' => 'y@example.test',
+        'date' => '2026-12-26',
+        'summary' => 'Follow up',
+        'url' => 'javascript:alert(1)',
+    ]], 'Follow-ups', 1766400000);
+    assertSame(2, substr_count($injected, 'BEGIN:VEVENT'));
+    assertFalse(str_contains($injected, 'Injected'));
+    assertFalse(str_contains($injected, 'javascript:'));
 });
 
 test('hidden jobs helper cleans, caps and restores ids', function (): void {
