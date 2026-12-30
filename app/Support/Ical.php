@@ -77,8 +77,12 @@ final class Ical
             if (!empty($event['description'])) {
                 $lines[] = 'DESCRIPTION:' . self::escape((string) $event['description']);
             }
-            if (!empty($event['url'])) {
-                $lines[] = 'URL:' . (string) $event['url'];
+            // URL is emitted unescaped (RFC 5545 URI value), so only a clean
+            // http(s) URL may pass: a CR/LF in it would inject arbitrary
+            // calendar lines (extra VEVENTs) into the export.
+            $url = trim((string) ($event['url'] ?? ''));
+            if ($url !== '' && preg_match('#^https?://[^\s\x00-\x1F\x7F]+$#i', $url) === 1) {
+                $lines[] = 'URL:' . $url;
             }
             $lines[] = 'END:VEVENT';
         }
