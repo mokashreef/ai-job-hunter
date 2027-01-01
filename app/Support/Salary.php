@@ -17,6 +17,9 @@ final class Salary
             str_contains($normalized, 'biweek'), str_contains($normalized, 'bi-week'), str_contains($normalized, 'fortnight') => 26.0,
             str_contains($normalized, 'day') => 260.0,
             str_contains($normalized, 'week') => 52.0,
+            // Semi-monthly = 24 pay periods/year; must precede the plain
+            // 'month' match below or it would be annualized as x12.
+            str_contains($normalized, 'semi-month'), str_contains($normalized, 'semimonth') => 24.0,
             str_contains($normalized, 'month') => 12.0,
             default => 1.0,
         };
@@ -51,6 +54,7 @@ final class Salary
             str_contains($normalized, 'hour') => 'hour',
             str_contains($normalized, 'day') => 'day',
             str_contains($normalized, 'week') => 'week',
+            str_contains($normalized, 'semi-month'), str_contains($normalized, 'semimonth') => 'semimonth',
             str_contains($normalized, 'month') => 'month',
             str_contains($normalized, 'year'), str_contains($normalized, 'annual') => 'year',
             default => 'other',
@@ -61,7 +65,7 @@ final class Salary
     public static function annualRange(?float $min, ?float $max, string $currency = 'USD', ?string $period = null): ?string
     {
         $bucket = self::periodBucket($period);
-        if (!in_array($bucket, ['hour', 'day', 'week', 'biweek', 'month'], true)) {
+        if (!in_array($bucket, ['hour', 'day', 'week', 'biweek', 'semimonth', 'month'], true)) {
             return null;
         }
         $min = $min !== null && $min > 0 ? self::annualize($min, $period) : null;
@@ -82,6 +86,7 @@ final class Salary
             . " WHEN {$period} LIKE '%biweek%' OR {$period} LIKE '%bi-week%' OR {$period} LIKE '%fortnight%' THEN ({$amountExpr}) * 26"
             . " WHEN {$period} LIKE '%day%' THEN ({$amountExpr}) * 260"
             . " WHEN {$period} LIKE '%week%' THEN ({$amountExpr}) * 52"
+            . " WHEN {$period} LIKE '%semi-month%' OR {$period} LIKE '%semi_month%' OR {$period} LIKE '%semi month%' OR {$period} LIKE '%semimonth%' THEN ({$amountExpr}) * 24"
             . " WHEN {$period} LIKE '%month%' THEN ({$amountExpr}) * 12"
             . " ELSE ({$amountExpr}) END)";
     }
