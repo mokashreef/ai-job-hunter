@@ -1119,10 +1119,18 @@ test('salary display formats ranges, periods and annual equivalents', function (
     assertSame('hour', Salary::periodBucket('Hourly'));
     assertSame('biweek', Salary::periodBucket('bi-weekly'));
     assertSame('month', Salary::periodBucket('per_month'));
+    assertSame('semimonth', Salary::periodBucket('semi-monthly'));
+    assertSame('semimonth', Salary::periodBucket('Semimonthly'));
+    assertSame('semimonth', Salary::periodBucket('semi_monthly'));
     assertSame('year', Salary::periodBucket('Annual'));
     assertSame('other', Salary::periodBucket('project'));
     assertSame('', Salary::periodBucket(null));
     assertSame('USD 104,000 – 124,800', Salary::annualRange(50, 60, 'USD', 'hourly'));
+    // Semi-monthly pay is 24 periods/year, not 12: 2,500 x 24 = 60,000.
+    assertSame(60000.0, Salary::annualize(2500, 'semi-monthly'));
+    assertSame(60000.0, Salary::annualize(2500, 'semimonthly'));
+    assertSame('USD 60,000 – 72,000', Salary::annualRange(2500, 3000, 'USD', 'semi-monthly'));
+    assertTrue(str_contains(Salary::annualSql('amt', 'per'), "LIKE '%semi-month%'") && str_contains(Salary::annualSql('amt', 'per'), '* 24'), 'annualSql annualizes semi-monthly at x24');
     assertSame(null, Salary::annualRange(50000, 60000, 'USD', 'yearly'));
     assertSame(null, Salary::annualRange(50000, 60000, 'USD', 'project'));
 });

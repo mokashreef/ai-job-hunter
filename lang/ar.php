@@ -1192,6 +1192,7 @@ return [
     'jobs.salary_per_week' => 'لكل أسبوع',
     'jobs.salary_per_biweek' => 'لكل أسبوعين',
     'jobs.salary_per_month' => 'لكل شهر',
+    'jobs.salary_per_semimonth' => 'مرتين شهريًا',
     'jobs.salary_per_year' => 'سنويًا',
     'jobs.salary_annual_equiv' => '≈ :amount سنويًا',
     'jobs.salary_min' => 'الحد الأدنى للراتب السنوي',

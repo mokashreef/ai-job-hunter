@@ -1226,6 +1226,7 @@ return [
     'jobs.salary_per_week' => 'per week',
     'jobs.salary_per_biweek' => 'per 2 weeks',
     'jobs.salary_per_month' => 'per month',
+    'jobs.salary_per_semimonth' => 'twice a month',
     'jobs.salary_per_year' => 'per year',
     'jobs.salary_annual_equiv' => '≈ :amount per year',
     'jobs.salary_min' => 'Minimum annual salary',
